@@ -92,6 +92,10 @@ export default function CreateTeacherPage() {
           res.warning,
         );
       }
+      if (res.cloud_operation_id) {
+        // Only the opaque operation ID is passed across pages, not the password.
+        window.sessionStorage.setItem("sofia.teacher.create.cloud", res.cloud_operation_id);
+      }
       await router.push("/staff/teachers");
     } catch {
       setError("Could not create teacher.");

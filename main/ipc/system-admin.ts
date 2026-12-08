@@ -9,6 +9,10 @@ import {
   tryProvisionStaffAuth,
   type CloudAuthRole,
 } from "../services/cloud-auth";
+import {
+  getCloudAuthOperation,
+  reserveCloudAuthOperation,
+} from "../services/cloud-auth-operations";
 import { ensureMobileAccessCatalog } from "../services/ensure-mobile-access";
 import {
   prepareTeacherForMobile,
@@ -25,9 +29,13 @@ import { restartPeriodicSync } from "../sync/periodic-sync";
 import { runBackgroundSync } from "../sync/session";
 import type { RoleWriteInput } from "../db/repositories/role.repository";
 import type { UserRole } from "../db/types";
+import {
+  getSessionPermissionNames,
+  sessionCanAny,
+} from "../rbac/session-access";
 
 type Result<T> =
-  | { ok: true; data: T; warning?: string }
+  | { ok: true; data: T; warning?: string; cloud_operation_id?: string }
   | { ok: false; error: string };
 
 function session(): SessionData | null {
@@ -40,16 +48,14 @@ function sid(repos: Repositories, s: SessionData): string {
 
 function perms(repos: Repositories, s: SessionData): string[] {
   try {
-    return repos.roles.getPermissionNamesForUser(s.userId);
+    return getSessionPermissionNames(repos, s);
   } catch {
     return [];
   }
 }
 
 function allow(repos: Repositories, s: SessionData, names: string[]): boolean {
-  if (s.role === "admin") return true;
-  const p = perms(repos, s);
-  return names.some((n) => p.includes(n));
+  return sessionCanAny(repos, s, names);
 }
 
 function wrap<T>(fn: () => T, fallback: string): Result<T> {
@@ -344,8 +350,18 @@ export function registerSystemAdminIpc(repos: Repositories): void {
               : "user.edit",
           entity_type: "user",
           entity_id: input.id,
-          before: { role_id: before.user.role_id, status: before.user.status },
-          after: { role_id: input.role_id, status: input.status },
+          before: {
+            first_name: before.user.first_name,
+            last_name: before.user.last_name,
+            role_id: before.user.role_id,
+            status: before.user.status,
+          },
+          after: {
+            first_name: input.first_name,
+            last_name: input.last_name,
+            role_id: input.role_id,
+            status: input.status,
+          },
         });
         return admin().getUser(schoolId, input.id);
       }, "Could not update user.");
@@ -392,6 +408,15 @@ export function registerSystemAdminIpc(repos: Repositories): void {
     },
   );
 
+  ipcMain.handle("cloud-auth:operation-result", async (_e, id: string) => {
+    const s = session();
+    const result = s && typeof id === "string"
+      ? getCloudAuthOperation({ schoolId: sid(repos, s), userId: s.userId }, id)
+      : null;
+    if (!result) return { ok: false, error: "Cloud login status is unavailable." };
+    return { ok: true, data: { warning: await result } };
+  });
+
   ipcMain.handle(
     "system-admin:users-reset-password",
     async (
@@ -405,6 +430,8 @@ export function registerSystemAdminIpc(repos: Repositories): void {
       const schoolId = sid(repos, s);
       const user = admin().getUser(schoolId, input.id);
       if (!user) return { ok: false, error: "User not found." };
+      const op = reserveCloudAuthOperation({ schoolId, userId: s.userId }, user.user.email);
+      if (!op) return { ok: false, error: "A cloud login update is already running. Wait for its result before trying again." };
       try {
         svc.createUser({
           email: user.user.email,
@@ -415,19 +442,22 @@ export function registerSystemAdminIpc(repos: Repositories): void {
           permission_names: [],
           password: input.password,
         });
-        admin().patchUser(schoolId, input.id, {
-          password_hash: await hashPassword(input.password),
-          must_change_password: 1,
-        });
-        admin().revokeSessions(schoolId, input.id);
-        admin().writeAudit({
-          school_id: schoolId,
-          actor_user_id: s.userId,
-          action: "auth.password_reset",
-          entity_type: "user",
-          entity_id: input.id,
-          description: "Password reset by administrator",
-        });
+        const passwordHash = await hashPassword(input.password);
+        repos.schools.getDb().transaction(() => {
+          admin().patchUser(schoolId, input.id, {
+            password_hash: passwordHash,
+            must_change_password: 1,
+          });
+          admin().revokeSessions(schoolId, input.id);
+          admin().writeAudit({
+            school_id: schoolId,
+            actor_user_id: s.userId,
+            action: "auth.password_reset",
+            entity_type: "user",
+            entity_id: input.id,
+            description: "Password reset by administrator",
+          });
+        })();
         const cloudRole: CloudAuthRole =
           user.user.role === "teacher"
             ? "teacher"
@@ -436,42 +466,27 @@ export function registerSystemAdminIpc(repos: Repositories): void {
                 user.user.role === "bursar"
               ? user.user.role
               : "admin";
-        let warning: string | null = null;
-        if (cloudRole === "teacher" && user.user.staff_id) {
-          warning = await prepareTeacherForMobile({
-            repos,
-            schoolId,
-            staffId: user.user.staff_id,
-            email: user.user.email,
-            displayName:
-              `${user.user.first_name || ""} ${user.user.last_name || ""}`.trim() ||
-              user.user.email,
-            schoolName: repos.schools.findById(schoolId)?.name ?? null,
-            resetPassword: true,
-            password: input.password,
-          });
-        } else {
-          ensureMobileAccessCatalog(repos, schoolId);
-          warning = await tryProvisionStaffAuth({
-            email: user.user.email,
-            password: input.password,
-            role: cloudRole,
-            schoolId,
-            staffId: user.user.staff_id || null,
-            schoolName: repos.schools.findById(schoolId)?.name ?? null,
-            displayName:
-              `${user.user.first_name || ""} ${user.user.last_name || ""}`.trim() ||
-              null,
-            resetPassword: true,
-          });
-          scheduleTeacherReadySync(schoolId);
-        }
-        return {
-          ok: true,
-          data: { id: input.id },
-          ...(warning ? { warning } : {}),
-        };
+        const cloudOperationId = op.start(async () => {
+          try {
+            return await tryProvisionStaffAuth({
+              email: user.user.email,
+              password: input.password,
+              role: cloudRole,
+              schoolId,
+              staffId: user.user.staff_id || null,
+              schoolName: repos.schools.findById(schoolId)?.name ?? null,
+              displayName:
+                `${user.user.first_name || ""} ${user.user.last_name || ""}`.trim() ||
+                null,
+              resetPassword: true,
+            });
+          } finally {
+            scheduleTeacherReadySync(schoolId);
+          }
+        });
+        return { ok: true, data: { id: input.id }, cloud_operation_id: cloudOperationId };
       } catch (err) {
+        op.cancel();
         return {
           ok: false,
           error:
@@ -590,6 +605,38 @@ export function registerSystemAdminIpc(repos: Repositories): void {
         () => repos.roles.setEnabled(input.id, input.enabled),
         "Could not update role.",
       );
+    },
+  );
+
+  ipcMain.handle(
+    "system-admin:roles-delete",
+    (_e, input: { id: string }): Result<{ id: string }> => {
+      const s = session();
+      if (!s || !allow(repos, s, ["system.roles.manage"])) {
+        return { ok: false, error: "Access denied." };
+      }
+      const schoolId = sid(repos, s);
+      const existing = repos.roles.getDetail(input.id);
+      if (!existing || existing.school_id !== schoolId) {
+        return { ok: false, error: "Role not found." };
+      }
+      return wrap(() => {
+        repos.roles.softDeleteRole(input.id);
+        admin().writeAudit({
+          school_id: schoolId,
+          actor_user_id: s.userId,
+          action: "role.delete",
+          entity_type: "role",
+          entity_id: input.id,
+          description: `Deleted role ${existing.name}`,
+          before: {
+            name: existing.name,
+            is_system: existing.is_system,
+            permission_ids: existing.permission_ids,
+          },
+        });
+        return { id: input.id };
+      }, "Could not delete role.");
     },
   );
 
@@ -1106,6 +1153,7 @@ function permissionFlags(repos: Repositories, s: SessionData) {
     users_delete: p("system.users.delete"),
     roles_manage: p("system.roles.manage") || p("system.roles.edit"),
     roles_create: p("system.roles.create"),
+    roles_delete: p("system.roles.manage"),
     permissions_view: p("system.permissions.view"),
     audit_view: p("system.audit.view"),
     backup_create: p("system.backup.create"),

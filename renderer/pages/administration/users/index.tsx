@@ -1,3 +1,4 @@
+import { waitForCloudLogin } from "../../../lib/cloud-auth-operations";
 import React from "react";
 import Link from "next/link";
 import { ViewIcon } from "@hugeicons/core-free-icons";
@@ -551,21 +552,57 @@ function UserDetailModal({
 }) {
   const user = (data.user ?? {}) as Record<string, string>;
   const perms = (data.permissions ?? []) as string[];
+  const [firstName, setFirstName] = React.useState(user.first_name || "");
+  const [lastName, setLastName] = React.useState(user.last_name || "");
   const [status, setStatus] = React.useState(user.status);
   const [roleId, setRoleId] = React.useState(user.role_id);
-  const [password, setPassword] = React.useState("Sofia@Temp1");
+  const [password, setPassword] = React.useState("");
+  const [resetBusy, setResetBusy] = React.useState(false);
+  const [resetError, setResetError] = React.useState("");
+  const [resetStatus, setResetStatus] = React.useState("");
   const [confirmOff, setConfirmOff] = React.useState(false);
   const [confirmDelete, setConfirmDelete] = React.useState(false);
   const [deleting, setDeleting] = React.useState(false);
+  const [saving, setSaving] = React.useState(false);
+
+  const displayName =
+    `${firstName.trim()} ${lastName.trim()}`.trim() || user.email;
+
+  async function resetPassword() {
+    if (resetBusy || !password) return;
+    setResetBusy(true);
+    setResetError("");
+    setResetStatus("Saving the new password on this device…");
+    try {
+      const res = await resetAdminPassword(user.id, password);
+      if (!res.ok) {
+        setResetStatus("");
+        setResetError(res.error);
+        return;
+      }
+      setPassword("");
+      setResetStatus("Password changed on this device. Updating the cloud login…");
+      const warning = await waitForCloudLogin(res.cloud_operation_id);
+      setResetStatus(warning ? "Password changed on this device." : "Password changed on this device and in the cloud.");
+      if (warning) setResetError(warning);
+    } catch {
+      setResetStatus("");
+      setResetError("Could not confirm the password reset. Check the account before retrying.");
+    } finally {
+      setResetBusy(false);
+    }
+  }
 
   return (
     <FormModal
       open
-      title={`${user.first_name} ${user.last_name}`}
+      title={displayName}
       onClose={onClose}
       size="xl"
     >
       <p className="text-sm text-slate-500">{user.email}</p>
+      {resetStatus ? <p role="status" className="mt-2 text-sm text-slate-700">{resetStatus}</p> : null}
+      {resetError ? <p role="alert" className="mt-2 text-sm text-red-700">{resetError}</p> : null}
       <p className="mt-2 text-xs uppercase text-slate-400">
         Inherited permissions
       </p>
@@ -581,6 +618,22 @@ function UserDetailModal({
       </div>
       {canEdit ? (
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          <FilterField label="First name">
+            <input
+              className={fieldClass}
+              value={firstName}
+              onChange={(e) => setFirstName(e.target.value)}
+              autoComplete="given-name"
+            />
+          </FilterField>
+          <FilterField label="Last name">
+            <input
+              className={fieldClass}
+              value={lastName}
+              onChange={(e) => setLastName(e.target.value)}
+              autoComplete="family-name"
+            />
+          </FilterField>
           <FilterField label="Role">
             <select
               className={selectClass}
@@ -609,28 +662,34 @@ function UserDetailModal({
             <input
               className={fieldClass}
               value={password}
+              type="password"
+              autoComplete="new-password"
+              disabled={resetBusy}
               onChange={(e) => setPassword(e.target.value)}
             />
           </FilterField>
           <div className="flex flex-wrap items-end gap-2">
             <SecondaryButton
-              onClick={() =>
+              disabled={saving || !firstName.trim() || !lastName.trim()}
+              onClick={() => {
+                if (saving) return;
+                setSaving(true);
                 void updateAdminUser({
                   id: user.id,
+                  first_name: firstName.trim(),
+                  last_name: lastName.trim(),
                   role_id: roleId,
                   status,
-                }).then((r) => (r.ok ? onUpdated("User updated.") : undefined))
-              }
+                }).then((r) => {
+                  setSaving(false);
+                  if (r.ok) onUpdated("User updated.");
+                  else onError(r.error);
+                });
+              }}
             >
-              Save access
+              {saving ? "Saving…" : "Save changes"}
             </SecondaryButton>
-            <SecondaryButton
-              onClick={() =>
-                void resetAdminPassword(user.id, password).then((r) =>
-                  r.ok ? onUpdated("Password reset.") : undefined,
-                )
-              }
-            >
+            <SecondaryButton disabled={resetBusy || !password} onClick={() => void resetPassword()}>
               Reset password
             </SecondaryButton>
             <SecondaryButton

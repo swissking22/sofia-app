@@ -1,3 +1,4 @@
+import { waitForCloudLogin } from "../../../lib/cloud-auth-operations";
 import React from "react";
 import { useRouter } from "next/router";
 import { AppShell } from "../../../components/layout/AppShell";
@@ -38,6 +39,7 @@ export default function TeacherDetailPage() {
   const [confirmDelete, setConfirmDelete] = React.useState(false);
   const [error, setError] = React.useState("");
   const [success, setSuccess] = React.useState("");
+  const latestSave = React.useRef(0);
   const [meta, setMeta] = React.useState<StaffMeta | null>(null);
   const [staff, setStaff] = React.useState<StaffDto | null>(null);
 
@@ -110,6 +112,7 @@ export default function TeacherDetailPage() {
       return;
     }
 
+    const version = ++latestSave.current;
     setSaving(true);
     try {
       const res = await updateStaff({
@@ -132,7 +135,17 @@ export default function TeacherDetailPage() {
         return;
       }
       setStaff(res.data);
-      setSuccess("Teacher updated.");
+      setSuccess(res.cloud_operation_id
+        ? "Teacher saved locally. Updating cloud login…"
+        : "Teacher saved locally.");
+      if (res.warning) setError(res.warning);
+      if (res.cloud_operation_id) {
+        void waitForCloudLogin(res.cloud_operation_id).then((warning) => {
+          if (latestSave.current !== version) return;
+          if (warning) setError(warning);
+          setSuccess(warning ? "Teacher saved locally." : "Teacher saved locally. Cloud login updated.");
+        });
+      }
     } catch {
       setError("Could not update teacher.");
     } finally {

@@ -390,6 +390,8 @@ export class RoleRepository extends BaseRepository<Role> {
         `Cannot delete role while ${users} user(s) are assigned. Reassign them first.`
       )
     }
+    // Soft-delete grants first so Sync Now pushes DELETE for role_permissions too.
+    this.replaceRolePermissions(roleId, [])
     this.delete(roleId)
   }
 
@@ -448,8 +450,8 @@ export class RoleRepository extends BaseRepository<Role> {
   }
 
   /** Look up a system/custom role by exact name (e.g. Teacher). Seeds defaults first. */
-  findRoleIdByName(schoolId: string, name: string): string | null {
-    this.ensureDefaults(schoolId)
+  findRoleIdByName(schoolId: string, name: string, seedDefaults = true): string | null {
+    if (seedDefaults) this.ensureDefaults(schoolId)
     return this.findByName(schoolId, name)?.id ?? null
   }
 

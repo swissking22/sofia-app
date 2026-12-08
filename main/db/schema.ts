@@ -587,6 +587,8 @@ export function createSchema(db: Database.Database): void {
     CREATE INDEX IF NOT EXISTS idx_subjects_class ON subjects(class_id);
     CREATE INDEX IF NOT EXISTS idx_scores_student ON scores(student_id);
     CREATE INDEX IF NOT EXISTS idx_sync_queue_status ON sync_queue(status);
+    CREATE INDEX IF NOT EXISTS idx_sync_queue_pending_record
+      ON sync_queue(table_name, record_id) WHERE status = 'pending';
     CREATE INDEX IF NOT EXISTS idx_academic_years_school ON academic_years(school_id);
     CREATE INDEX IF NOT EXISTS idx_academic_terms_year ON academic_terms(academic_year_id);
     CREATE INDEX IF NOT EXISTS idx_calendar_events_year ON calendar_events(academic_year_id);

@@ -1,3 +1,4 @@
+import { waitForCloudLogin } from "../../../lib/cloud-auth-operations";
 import React from "react";
 import Link from "next/link";
 import { Add01Icon, MoreHorizontalIcon } from "@hugeicons/core-free-icons";
@@ -72,9 +73,18 @@ export default function TeachersIndexPage() {
     const warning = window.sessionStorage.getItem(
       "sofia.teacher.create.warning",
     );
-    if (!warning) return;
-    window.sessionStorage.removeItem("sofia.teacher.create.warning");
-    setError(warning);
+    if (warning) {
+      window.sessionStorage.removeItem("sofia.teacher.create.warning");
+      setError(warning);
+    }
+    const cloudId = window.sessionStorage.getItem("sofia.teacher.create.cloud");
+    if (!cloudId) return;
+    window.sessionStorage.removeItem("sofia.teacher.create.cloud");
+    setSuccess("Teacher saved locally. Updating cloud login…");
+    void waitForCloudLogin(cloudId).then((cloudWarning) => {
+      if (cloudWarning) setError(cloudWarning);
+      setSuccess(cloudWarning ? "Teacher saved locally." : "Teacher saved locally. Cloud login updated.");
+    });
   }, []);
 
   async function runDelete() {

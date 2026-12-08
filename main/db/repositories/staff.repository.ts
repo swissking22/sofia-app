@@ -335,9 +335,13 @@ export class StaffRepository extends BaseRepository<Staff> {
     const existing = this.findById(id)
     if (!existing) return undefined
 
+    // IPC sends undefined for untouched fields. Keep them; explicit null still clears.
+    const patch = Object.fromEntries(
+      Object.entries(input).filter(([, value]) => value !== undefined)
+    ) as UpdateInput<Staff>
     const record: Staff = {
       ...existing,
-      ...input,
+      ...patch,
       full_name: input.full_name?.trim() ?? existing.full_name,
       phone:
         input.phone !== undefined

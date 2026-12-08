@@ -5,7 +5,7 @@ import type { StaffDto } from '../db/repositories/staff.repository'
 import { LEAVE_TYPES } from '../db/repositories/leave.repository'
 import { countLeaveDays } from '../domain/staff'
 import { ensureMobileAccessCatalog } from '../services/ensure-mobile-access'
-import { prepareTeacherForMobile } from '../services/prepare-teacher-mobile'
+import { queueTeacherCloudLogin } from '../services/prepare-teacher-mobile'
 import { scheduleTeacherReadySync } from '../sync/auto-sync'
 import type {
   LeaveRequestStatus,
@@ -15,8 +15,12 @@ import type {
   StaffStatus,
   StaffType,
 } from '../db/types'
+import {
+  getSessionPermissionNames,
+  isUnrestrictedAdminSession,
+} from '../rbac/session-access'
 
-type Result<T> = { ok: true; data: T; warning?: string } | { ok: false; error: string }
+type Result<T> = { ok: true; data: T; warning?: string; cloud_operation_id?: string } | { ok: false; error: string }
 
 const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
@@ -26,15 +30,12 @@ function requireSession(): SessionData | null {
 
 /** School owner, principal, secretary, or anyone with staff write permissions. */
 function isManager(repos: Repositories, session: SessionData): boolean {
-  if (
-    session.role === 'admin' ||
-    session.role === 'secretary' ||
-    session.role === 'principal'
-  ) {
+  if (isUnrestrictedAdminSession(repos, session)) return true
+  if (session.role === 'secretary' || session.role === 'principal') {
     return true
   }
   try {
-    const perms = repos.roles.getPermissionNamesForUser(session.userId)
+    const perms = getSessionPermissionNames(repos, session)
     return (
       perms.includes('staff.create') ||
       perms.includes('staff.update') ||
@@ -422,11 +423,11 @@ export function registerStaffMgmtIpc(repos: Repositories): void {
           })
         }
 
-        let warning: string | null = null
+        let cloud: { warning?: string; cloud_operation_id?: string } = {}
         const email = input.email?.trim()
         if (staff_type === 'teaching') {
           // Teachers are Sofia Teacher (mobile) staff — not Administration desktop users.
-          warning = await prepareTeacherForMobile({
+          cloud = await queueTeacherCloudLogin({
             repos,
             schoolId,
             staffId: staff.id,
@@ -434,7 +435,7 @@ export function registerStaffMgmtIpc(repos: Repositories): void {
             displayName: full_name,
             schoolName: repos.schools.findById(schoolId)?.name ?? null,
             resetPassword: true,
-          })
+          }, session.userId)
         } else {
           ensureMobileAccessCatalog(repos, schoolId)
           scheduleTeacherReadySync(schoolId)
@@ -445,7 +446,7 @@ export function registerStaffMgmtIpc(repos: Repositories): void {
         return {
           ok: true,
           data: dto,
-          ...(warning ? { warning } : {}),
+          ...cloud,
         }
       } catch (err) {
         return {
@@ -578,10 +579,11 @@ export function registerStaffMgmtIpc(repos: Repositories): void {
         }
 
         const updated = repos.staff.findById(input.id)!
-        let warning: string | null = null
-        if (updated.staff_type === 'teaching') {
+        let cloud: { warning?: string; cloud_operation_id?: string } = {}
+        if (updated.staff_type === 'teaching' &&
+          (input.email !== undefined || (input.full_name !== undefined && updated.full_name !== existing.full_name))) {
           // Refresh Auth staff_id metadata; keep existing Auth password.
-          warning = await prepareTeacherForMobile({
+          cloud = await queueTeacherCloudLogin({
             repos,
             schoolId,
             staffId: updated.id,
@@ -589,7 +591,7 @@ export function registerStaffMgmtIpc(repos: Repositories): void {
             displayName: updated.full_name,
             schoolName: repos.schools.findById(schoolId)?.name ?? null,
             resetPassword: false,
-          })
+          }, session.userId)
         } else {
           scheduleTeacherReadySync(schoolId)
         }
@@ -599,7 +601,7 @@ export function registerStaffMgmtIpc(repos: Repositories): void {
         return {
           ok: true,
           data: dto,
-          ...(warning ? { warning } : {}),
+          ...cloud,
         }
       } catch (err) {
         return {

@@ -3,6 +3,7 @@ import { getSession } from '../auth'
 import type { Repositories } from '../db/repositories'
 import type {
   AttendanceMark,
+  CaAssessment,
   ExamSessionStatus,
   ResultRunStatus,
 } from '../db/types'
@@ -10,6 +11,10 @@ import {
   calculateAnnual,
   hasPermission,
 } from '../domain/results-calculation'
+import {
+  getSessionPermissionNames,
+  isUnrestrictedAdminSession,
+} from '../rbac/session-access'
 import {
   buildReportCardVerificationText,
   CAMEROON_20_BANDS,
@@ -40,6 +45,13 @@ import {
   type SequenceSheetKind,
   type SequenceSortMode,
 } from '../services/results/sequence-results.service'
+import {
+  loadSequenceMarks,
+  missingSequenceSubjects,
+  saveSequenceMarks,
+  sequenceSheetTemplate,
+  type SequenceMarksTarget,
+} from '../services/results/sequence-marks'
 import { assetToDataUrl } from '../helpers/school-assets'
 import type { SequenceScoreInput } from '../services/results/result-calculation.service'
 
@@ -855,11 +867,12 @@ export function registerAcademicMgmtIpc(repos: Repositories): void {
       created_at: string
       sheet_count: number
       classIds: Set<string>
+      sheetsByClass: Map<string, CaAssessment[]>
       expected_slots: number
       scored_slots: number
     }
     const groups = new Map<string, Acc>()
-    const studentCountCache = new Map<string, number>()
+    const activeStudentsByClass = new Map<string, Set<string>>()
 
     for (const a of rows) {
       const key = `${(a.term_id ?? '')}\0${a.name.trim().toLowerCase()}`
@@ -872,6 +885,7 @@ export function registerAcademicMgmtIpc(repos: Repositories): void {
           created_at: a.created_at,
           sheet_count: 0,
           classIds: new Set(),
+          sheetsByClass: new Map(),
           expected_slots: 0,
           scored_slots: 0,
         }
@@ -879,21 +893,25 @@ export function registerAcademicMgmtIpc(repos: Repositories): void {
       }
       g.sheet_count += 1
       g.classIds.add(a.class_id)
+      const classSheets = g.sheetsByClass.get(a.class_id) ?? []
+      classSheets.push(a)
+      g.sheetsByClass.set(a.class_id, classSheets)
       if (a.created_at < g.created_at) g.created_at = a.created_at
-      if (!studentCountCache.has(a.class_id)) {
-        studentCountCache.set(
-          a.class_id,
-          repos.students
-            .findByClassId(a.class_id)
-            .filter((s) => s.status === 'active').length
-        )
+      if (!activeStudentsByClass.has(a.class_id)) {
+        activeStudentsByClass.set(a.class_id, new Set(repos.students.findByClassId(a.class_id)
+          .filter((student) => student.status === 'active').map((student) => student.id)))
       }
-      const expected = studentCountCache.get(a.class_id) ?? 0
-      g.expected_slots += expected
-      const scored = repos.ca
-        .findScores(a.id)
-        .filter((s) => s.score != null).length
-      g.scored_slots += Math.min(scored, expected || scored)
+      const activeIds = activeStudentsByClass.get(a.class_id)!
+      g.expected_slots += activeIds.size
+      g.scored_slots += repos.ca.findScores(a.id)
+        .filter((row) => row.score != null && activeIds.has(row.student_id)).length
+    }
+
+    for (const g of groups.values()) {
+      for (const [classId, sheets] of g.sheetsByClass) {
+        g.expected_slots += missingSequenceSubjects(repos, sheets, classId, g.term_id).length *
+          (activeStudentsByClass.get(classId)?.size ?? 0)
+      }
     }
 
     const data = [...groups.values()]
@@ -927,7 +945,7 @@ export function registerAcademicMgmtIpc(repos: Repositories): void {
       status: CaSequenceStatus
       classes: Array<{ id: string; name: string }>
       sheets: Array<{
-        id: string
+        id: string | null
         class_id: string
         class_name: string | null
         subject_id: string
@@ -959,8 +977,9 @@ export function registerAcademicMgmtIpc(repos: Repositories): void {
       let expected = 0
       let scored = 0
       const classMap = new Map<string, string>()
+      const classSheets = new Map<string, CaAssessment[]>()
       const sheetDtos: Array<{
-        id: string
+        id: string | null
         class_id: string
         class_name: string | null
         subject_id: string
@@ -972,13 +991,9 @@ export function registerAcademicMgmtIpc(repos: Repositories): void {
         const className = repos.classes.findById(a.class_id)?.name ?? null
         if (className) classMap.set(a.class_id, className)
         else classMap.set(a.class_id, className ?? '—')
-        const students = repos.students
-          .findByClassId(a.class_id)
-          .filter((s) => s.status === 'active')
-        expected += students.length
-        scored += repos.ca
-          .findScores(a.id)
-          .filter((s) => s.score != null).length
+        const existing = classSheets.get(a.class_id) ?? []
+        existing.push(a)
+        classSheets.set(a.class_id, existing)
         sheetDtos.push({
           id: a.id,
           class_id: a.class_id,
@@ -988,6 +1003,27 @@ export function registerAcademicMgmtIpc(repos: Repositories): void {
             repos.subjects.findById(a.subject_id)?.name ?? null,
           max_score: a.max_score,
         })
+      }
+
+      for (const [classId, existing] of classSheets) {
+        const missing = missingSequenceSubjects(repos, existing, classId, input.term_id)
+        const activeIds = new Set(repos.students.findByClassId(classId)
+          .filter((student) => student.status === 'active').map((student) => student.id))
+        expected += activeIds.size * (existing.length + missing.length)
+        for (const a of existing) {
+          scored += repos.ca.findScores(a.id)
+            .filter((row) => row.score != null && activeIds.has(row.student_id)).length
+        }
+        for (const subject of missing) {
+          sheetDtos.push({
+            id: null,
+            class_id: classId,
+            class_name: classMap.get(classId) ?? null,
+            subject_id: subject.id,
+            subject_name: subject.name,
+            max_score: sequenceSheetTemplate(existing).max_score,
+          })
+        }
       }
 
       sheetDtos.sort((a, b) => {
@@ -1127,6 +1163,30 @@ export function registerAcademicMgmtIpc(repos: Repositories): void {
       return { ok: true, data: { deleted } }
     }
   )
+
+  ipcMain.handle('ca:get-sequence-scores', (
+    _e, target: SequenceMarksTarget
+  ): Result<ReturnType<typeof loadSequenceMarks>> => {
+    const schoolId = getSession()?.schoolId
+    if (!schoolId) return { ok: false, error: 'Sign in to view sequence marks.' }
+    try {
+      return { ok: true, data: loadSequenceMarks(repos, schoolId, target) }
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : 'Could not load marks.' }
+    }
+  })
+
+  ipcMain.handle('ca:save-sequence-scores', (
+    _e, input: SequenceMarksTarget & { scores: Array<{ student_id: string; score: number | null }> }
+  ): Result<{ saved: number }> => {
+    const schoolId = getSession()?.schoolId
+    if (!schoolId) return { ok: false, error: 'Sign in to record sequence marks.' }
+    try {
+      return { ok: true, data: saveSequenceMarks(repos, schoolId, input, input.scores) }
+    } catch (error) {
+      return { ok: false, error: error instanceof Error ? error.message : 'Could not save marks.' }
+    }
+  })
 
   ipcMain.handle(
     'ca:get-scores',
@@ -1663,13 +1723,15 @@ export function registerAcademicMgmtIpc(repos: Repositories): void {
       const names = session
         ? (() => {
             try {
-              return repos.roles.getPermissionNamesForUser(session.userId)
+              return getSessionPermissionNames(repos, session)
             } catch {
               return [] as string[]
             }
           })()
         : []
-      const isAdmin = session?.role === 'admin'
+      const isAdmin = session
+        ? isUnrestrictedAdminSession(repos, session)
+        : false
       if (
         session &&
         !hasPermission(
@@ -1749,13 +1811,15 @@ export function registerAcademicMgmtIpc(repos: Repositories): void {
       const names = session
         ? (() => {
             try {
-              return repos.roles.getPermissionNamesForUser(session.userId)
+              return getSessionPermissionNames(repos, session)
             } catch {
               return [] as string[]
             }
           })()
         : []
-      const isAdmin = session?.role === 'admin'
+      const isAdmin = session
+        ? isUnrestrictedAdminSession(repos, session)
+        : false
       if (
         session &&
         !hasPermission(
@@ -1840,7 +1904,7 @@ export function registerAcademicMgmtIpc(repos: Repositories): void {
       const names = session
         ? (() => {
             try {
-              return repos.roles.getPermissionNamesForUser(session.userId)
+              return getSessionPermissionNames(repos, session)
             } catch {
               return [] as string[]
             }
@@ -1851,7 +1915,7 @@ export function registerAcademicMgmtIpc(repos: Repositories): void {
         !hasPermission(
           names,
           ['results.read', 'results.enter', 'results.calculate'],
-          session.role === 'admin'
+          isUnrestrictedAdminSession(repos, session)
         )
       ) {
         return { ok: false, error: 'Access denied.' }
@@ -2016,13 +2080,19 @@ export function registerAcademicMgmtIpc(repos: Repositories): void {
       if (session) {
         const names = (() => {
           try {
-            return repos.roles.getPermissionNamesForUser(session.userId)
+            return getSessionPermissionNames(repos, session)
           } catch {
             return [] as string[]
           }
         })()
         const need = input.lock ? ['results.lock'] : ['results.publish']
-        if (!hasPermission(names, need, session.role === 'admin')) {
+        if (
+          !hasPermission(
+            names,
+            need,
+            isUnrestrictedAdminSession(repos, session)
+          )
+        ) {
           return { ok: false, error: 'Access denied.' }
         }
       }
@@ -2171,12 +2241,18 @@ export function registerAcademicMgmtIpc(repos: Repositories): void {
       if (!session) return { ok: false, error: 'Access denied.' }
       const names = (() => {
         try {
-          return repos.roles.getPermissionNamesForUser(session.userId)
+          return getSessionPermissionNames(repos, session)
         } catch {
           return [] as string[]
         }
       })()
-      if (!hasPermission(names, ['results.approve', 'results.review'], session.role === 'admin')) {
+      if (
+        !hasPermission(
+          names,
+          ['results.approve', 'results.review'],
+          isUnrestrictedAdminSession(repos, session)
+        )
+      ) {
         return { ok: false, error: 'Access denied.' }
       }
       if (!input?.class_id) return { ok: false, error: 'Class is required.' }
