@@ -60,6 +60,32 @@ describe('cloud-auth provisionStaffAuth', () => {
     expect(headers.apikey).toBe('anon-key')
   })
 
+  it.each(['request', 'body'] as const)('aborts a stalled %s without a second cloud write', async (stage) => {
+    process.env.SUPABASE_URL = 'https://example.supabase.co'
+    process.env.SUPABASE_ANON_KEY = 'anon-key'
+    process.env.SUPABASE_SERVICE_ROLE_KEY = 'fallback-test-key'
+    const controller = new AbortController()
+    let calls = 0
+    global.fetch = (async (_input, init) => {
+      calls++
+      const stalled = new Promise<never>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(init.signal?.reason), { once: true })
+      })
+      if (stage === 'request') return stalled
+      const response = new Response('{}')
+      response.json = () => stalled
+      return response
+    }) as typeof fetch
+
+    const attempt = provisionStaffAuth({
+      email: 'teacher@example.invalid', password: 'test-only',
+      role: 'teacher', schoolId: 'school-1', resetPassword: true,
+    }, controller.signal)
+    controller.abort(new DOMException('Timed out', 'TimeoutError'))
+    await expect(attempt).rejects.toThrow(/could not be confirmed/i)
+    expect(calls).toBe(1)
+  })
+
   it('tryProvisionStaffAuth returns a warning instead of throwing', async () => {
     process.env.SUPABASE_URL = 'https://example.supabase.co'
     process.env.SUPABASE_ANON_KEY = 'anon-key'

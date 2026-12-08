@@ -42,7 +42,9 @@ export async function deleteAdminUser(id: string) {
 }
 
 export async function resetAdminPassword(id: string, password: string) {
-  return (await window.ipc.invoke('system-admin:users-reset-password', { id, password })) as Result<unknown>
+  return (await window.ipc.invoke('system-admin:users-reset-password', { id, password })) as
+    | { ok: true; data: { id: string }; cloud_operation_id: string }
+    | { ok: false; error: string }
 }
 
 export async function revokeAdminSessions(id: string) {

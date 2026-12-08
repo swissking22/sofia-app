@@ -13,6 +13,7 @@ import { STAFF_TEMP_PASSWORD } from '../db/repositories/staff.repository'
 import { scheduleTeacherReadySync } from '../sync/auto-sync'
 import { tryProvisionStaffAuth } from './cloud-auth'
 import { ensureMobileAccessCatalog } from './ensure-mobile-access'
+import { reserveCloudAuthOperation } from './cloud-auth-operations'
 
 export type PrepareTeacherMobileInput = {
   repos: Repositories
@@ -50,7 +51,8 @@ export async function ensureTeacherDesktopUser(
   const normalizedEmail = email.trim().toLowerCase()
   const password = input.password || STAFF_TEMP_PASSWORD
   const names = splitDisplayName(displayName)
-  const teacherRoleId = repos.roles.findRoleIdByName(schoolId, 'Teacher')
+  const teacherRoleId = repos.roles.findRoleIdByName(schoolId, 'Teacher', false) ??
+    repos.roles.findRoleIdByName(schoolId, 'Teacher')
 
   const existing = repos.users.findByEmail(normalizedEmail)
   if (existing) {
@@ -124,6 +126,57 @@ export async function prepareTeacherForMobile(
 
   scheduleTeacherReadySync(input.schoolId)
   return warning
+}
+
+/** Save the local teacher membership now, prepare the cloud login separately. */
+export async function queueTeacherCloudLogin(
+  input: PrepareTeacherMobileInput,
+  actorUserId: string
+): Promise<{ warning?: string; cloud_operation_id?: string }> {
+  const { repos, schoolId, staffId } = input
+  const email = input.email?.trim().toLowerCase()
+  if (!email) {
+    scheduleTeacherReadySync(schoolId)
+    return { warning: 'Add an email to enable Sofia Teacher login.' }
+  }
+
+  const op = reserveCloudAuthOperation({ schoolId, userId: actorUserId }, email)
+  if (!op) return { warning: 'Saved locally. A cloud login update is already running; save again after it completes to update cloud login details.' }
+
+  try {
+    const existing = repos.users.findByEmail(email)
+    const teacherRoleId = repos.roles.findRoleIdByName(schoolId, 'Teacher', false)
+    const needsCatalog = !existing || existing.staff_id !== staffId ||
+      !teacherRoleId || existing.role_id !== teacherRoleId
+    const warning = await ensureTeacherDesktopUser({ ...input, email })
+    if (warning) {
+      op.cancel()
+      return { warning }
+    }
+    return {
+      cloud_operation_id: op.start(async () => {
+        // Only initial or repaired memberships need the full permissions graph.
+        try {
+          if (needsCatalog) ensureMobileAccessCatalog(repos, schoolId)
+          return await tryProvisionStaffAuth({
+            email,
+            password: input.password || STAFF_TEMP_PASSWORD,
+            role: 'teacher',
+            schoolId,
+            staffId,
+            schoolName: input.schoolName,
+            displayName: input.displayName,
+            resetPassword: input.resetPassword,
+          })
+        } finally {
+          scheduleTeacherReadySync(schoolId)
+        }
+      }),
+    }
+  } catch {
+    op.cancel()
+    return { warning: 'Staff details were saved locally, but Sofia could not prepare the teacher login.' }
+  }
 }
 
 /**

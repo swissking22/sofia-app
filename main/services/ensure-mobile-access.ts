@@ -58,67 +58,69 @@ export function ensureMobileAccessCatalog(
   if (!schoolId) return 0
   repos.roles.ensureDefaults(schoolId)
   const db = repos.roles.getDb()
-  let enqueued = 0
+  return db.transaction(() => {
+    let enqueued = 0
 
-  const permissions = db
-    .prepare(
-      `SELECT * FROM permissions WHERE deleted_at IS NULL ORDER BY name`
-    )
-    .all() as Array<Record<string, unknown>>
-
-  for (const row of permissions) {
-    const id = String(row.id || '')
-    if (!id) continue
-    if (
-      forceEnqueue(db, 'permissions', id, {
-        ...row,
-        school_id: schoolId,
-      })
-    ) {
-      enqueued += 1
-    }
-  }
-
-  const roles = db
-    .prepare(
-      `SELECT * FROM roles
-       WHERE school_id = ? AND deleted_at IS NULL`
-    )
-    .all(schoolId) as Array<Record<string, unknown>>
-
-  for (const role of roles) {
-    const roleId = String(role.id || '')
-    if (!roleId) continue
-    if (forceEnqueue(db, 'roles', roleId, role)) enqueued += 1
-
-    const rps = db
+    const permissions = db
       .prepare(
-        `SELECT * FROM role_permissions
-         WHERE role_id = ? AND deleted_at IS NULL`
+        `SELECT * FROM permissions WHERE deleted_at IS NULL ORDER BY name`
       )
-      .all(roleId) as Array<Record<string, unknown>>
+      .all() as Array<Record<string, unknown>>
 
-    for (const rp of rps) {
-      const rpId = String(rp.id || '')
-      if (!rpId) continue
+    for (const row of permissions) {
+      const id = String(row.id || '')
+      if (!id) continue
       if (
-        forceEnqueue(db, 'role_permissions', rpId, {
-          ...rp,
+        forceEnqueue(db, 'permissions', id, {
+          ...row,
           school_id: schoolId,
         })
       ) {
         enqueued += 1
       }
     }
-  }
 
-  // School tenant row itself (needed for JWT school binding / mobile school name)
-  const school = db
-    .prepare(`SELECT * FROM schools WHERE id = ?`)
-    .get(schoolId) as Record<string, unknown> | undefined
-  if (school?.id && forceEnqueue(db, 'schools', String(school.id), school)) {
-    enqueued += 1
-  }
+    const roles = db
+      .prepare(
+        `SELECT * FROM roles
+         WHERE school_id = ? AND deleted_at IS NULL`
+      )
+      .all(schoolId) as Array<Record<string, unknown>>
 
-  return enqueued
+    for (const role of roles) {
+      const roleId = String(role.id || '')
+      if (!roleId) continue
+      if (forceEnqueue(db, 'roles', roleId, role)) enqueued += 1
+
+      const rps = db
+        .prepare(
+          `SELECT * FROM role_permissions
+           WHERE role_id = ? AND deleted_at IS NULL`
+        )
+        .all(roleId) as Array<Record<string, unknown>>
+
+      for (const rp of rps) {
+        const rpId = String(rp.id || '')
+        if (!rpId) continue
+        if (
+          forceEnqueue(db, 'role_permissions', rpId, {
+            ...rp,
+            school_id: schoolId,
+          })
+        ) {
+          enqueued += 1
+        }
+      }
+    }
+
+    // School tenant row itself (needed for JWT school binding / mobile school name)
+    const school = db
+      .prepare(`SELECT * FROM schools WHERE id = ?`)
+      .get(schoolId) as Record<string, unknown> | undefined
+    if (school?.id && forceEnqueue(db, 'schools', String(school.id), school)) {
+      enqueued += 1
+    }
+
+    return enqueued
+  })()
 }

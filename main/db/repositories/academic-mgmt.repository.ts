@@ -356,6 +356,7 @@ export class CaRepository extends BaseRepository<CaAssessment> {
   }
 
   create(input: {
+    id?: string
     school_id: string
     name: string
     subject_id: string
@@ -368,6 +369,7 @@ export class CaRepository extends BaseRepository<CaAssessment> {
   }): CaAssessment {
     const record: CaAssessment = {
       ...this.buildBaseFields(),
+      ...(input.id ? { id: input.id } : {}),
       school_id: input.school_id,
       name: input.name.trim(),
       subject_id: input.subject_id,

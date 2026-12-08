@@ -3,9 +3,9 @@ import Link from "next/link";
 import { useRouter } from "next/router";
 import { AppShell } from "../../../components/layout/AppShell";
 import {
-  fetchCaScores,
+  fetchSequenceMarks,
   fetchCaSequence,
-  saveCaScores,
+  saveSequenceMarks,
   type CaSequenceDetailDto,
 } from "../../../lib/academic-mgmt";
 import {
@@ -47,7 +47,9 @@ export default function CaRecordMarksPage() {
   );
   const [classId, setClassId] = React.useState("");
   const [subjectId, setSubjectId] = React.useState("");
-  const [assessmentId, setAssessmentId] = React.useState("");
+  const [loadedKey, setLoadedKey] = React.useState("");
+  const [readOnly, setReadOnly] = React.useState(false);
+  const originalScores = React.useRef(new Map<string, number | null>());
   const [maxScore, setMaxScore] = React.useState(0);
   const [teacherName, setTeacherName] = React.useState<string | null>(null);
   const [scores, setScores] = React.useState<
@@ -91,8 +93,6 @@ export default function CaRecordMarksPage() {
     const out: Array<{
       id: string;
       name: string;
-      assessmentId: string;
-      max: number;
     }> = [];
     for (const sheet of sequence.sheets) {
       if (sheet.class_id !== classId) continue;
@@ -101,8 +101,6 @@ export default function CaRecordMarksPage() {
       out.push({
         id: sheet.subject_id,
         name: sheet.subject_name || "Subject",
-        assessmentId: sheet.id,
-        max: sheet.max_score,
       });
     }
     return out.sort((a, b) => a.name.localeCompare(b.name));
@@ -115,43 +113,48 @@ export default function CaRecordMarksPage() {
     });
   }, [subjectsForClass]);
 
-  const loadScores = React.useCallback(async () => {
-    const sheet = subjectsForClass.find((s) => s.id === subjectId);
-    if (!sheet) {
-      setAssessmentId("");
-      setScores([]);
-      setMaxScore(0);
-      setTeacherName(null);
+  const validSubject = subjectsForClass.some((subject) => subject.id === subjectId);
+  const selectionKey = JSON.stringify([sequenceName, termId, classId, subjectId]);
+  const readyToEdit = validSubject && loadedKey === selectionKey && !readOnly;
+  const dirtyScores = scores.filter((row) => row.score !== originalScores.current.get(row.id));
+
+  React.useEffect(() => {
+    setLoadedKey("");
+    setReadOnly(false);
+    setScores([]);
+    setTeacherName(null);
+    setMaxScore(0);
+    if (!validSubject) {
+      setLoadingScores(false);
       return;
     }
+    let cancelled = false;
     setLoadingScores(true);
     setError("");
     setSuccess("");
-    const res = await fetchCaScores(sheet.assessmentId);
-    if (res.ok) {
-      setAssessmentId(res.data.assessment.id);
-      setMaxScore(res.data.assessment.max_score);
-      setTeacherName(res.data.assessment.teacher_name);
-      setScores(
-        res.data.students.map((s) => ({
-          id: s.id,
-          name: s.name,
-          student_code: s.student_code,
-          score: s.score,
-        })),
-      );
-    } else {
-      setError(res.error);
-      setAssessmentId("");
-      setScores([]);
-      setTeacherName(null);
-    }
-    setLoadingScores(false);
-  }, [subjectsForClass, subjectId]);
-
-  React.useEffect(() => {
-    if (subjectId) void loadScores();
-  }, [subjectId, loadScores]);
+    void fetchSequenceMarks({ name: sequenceName, term_id: termId, class_id: classId, subject_id: subjectId })
+      .then((res) => {
+        if (cancelled) return;
+        if (!res.ok) {
+          setError(res.error);
+          return;
+        }
+        const data = res.data;
+        originalScores.current = new Map(data.students.map((row) => [row.id, row.score]));
+        setMaxScore(data.max_score);
+        setTeacherName(data.teacher_name);
+        setReadOnly(data.read_only);
+        setScores(data.students);
+        setLoadedKey(selectionKey);
+      })
+      .catch(() => {
+        if (!cancelled) setError("Could not load marks.");
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingScores(false);
+      });
+    return () => { cancelled = true; };
+  }, [validSubject, selectionKey, sequenceName, termId, classId, subjectId]);
 
   function updateScore(studentId: string, value: string) {
     setScores((prev) =>
@@ -165,7 +168,7 @@ export default function CaRecordMarksPage() {
   }
 
   async function handleSave() {
-    if (!assessmentId) return;
+    if (!readyToEdit || saving || !dirtyScores.length) return;
     setError("");
     setSuccess("");
 
@@ -178,9 +181,12 @@ export default function CaRecordMarksPage() {
 
     setSaving(true);
     try {
-      const res = await saveCaScores({
-        assessment_id: assessmentId,
-        scores: scores.map((s) => ({
+      const res = await saveSequenceMarks({
+        name: sequenceName,
+        term_id: termId,
+        class_id: classId,
+        subject_id: subjectId,
+        scores: dirtyScores.map((s) => ({
           student_id: s.id,
           score: s.score,
         })),
@@ -189,8 +195,11 @@ export default function CaRecordMarksPage() {
         setError(res.error);
         return;
       }
+      for (const row of dirtyScores) originalScores.current.set(row.id, row.score);
       setSuccess(`Saved marks for ${res.data.saved} student(s).`);
       await loadSequence();
+    } catch {
+      setError("Could not save marks.");
     } finally {
       setSaving(false);
     }
@@ -256,7 +265,7 @@ export default function CaRecordMarksPage() {
       actions={
         <button
           type="button"
-          disabled={saving || loadingScores || !assessmentId}
+          disabled={saving || loadingSeq || loadingScores || !readyToEdit || !dirtyScores.length}
           onClick={() => void handleSave()}
           className="cursor-pointer rounded-lg bg-(--sofia-primary) px-3.5 py-2 text-sm font-semibold text-white disabled:opacity-60"
         >
@@ -287,6 +296,7 @@ export default function CaRecordMarksPage() {
               <select
                 className={selectClass}
                 value={classId}
+                disabled={saving}
                 onChange={(e) => {
                   setClassId(e.target.value);
                   setSubjectId("");
@@ -311,7 +321,7 @@ export default function CaRecordMarksPage() {
                   setSubjectId(e.target.value);
                   setSuccess("");
                 }}
-                disabled={!classId || subjectsForClass.length === 0}
+                disabled={saving || !classId || subjectsForClass.length === 0}
               >
                 {subjectsForClass.length === 0 ? (
                   <option value="">No subjects</option>
@@ -338,6 +348,9 @@ export default function CaRecordMarksPage() {
             ) : null}
           </div>
 
+          {readOnly ? (
+            <p className="mb-3 text-sm text-slate-600">Results for this class are published or locked. Marks are read-only.</p>
+          ) : null}
           <p className="mb-3 text-sm text-slate-500">
             Type a mark, then press{" "}
             <kbd className="rounded border border-slate-200 bg-slate-50 px-1">
@@ -402,6 +415,7 @@ export default function CaRecordMarksPage() {
                               scoreInputRefs.current[index] = el;
                             }}
                             type="number"
+                            disabled={!readyToEdit || saving}
                             min={0}
                             max={maxScore}
                             step="0.01"

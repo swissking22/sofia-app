@@ -157,7 +157,7 @@ export interface CaSequenceDetailDto {
   status: CaSequenceStatus
   classes: Array<{ id: string; name: string }>
   sheets: Array<{
-    id: string
+    id: string | null
     class_id: string
     class_name: string | null
     subject_id: string
@@ -417,6 +417,28 @@ export async function fetchAnnualResultsSummary(input: {
       status: 'PASSED' | 'FAILED' | 'INCOMPLETE'
     }>
   }>
+}
+
+type SequenceMarksTarget = {
+  name: string
+  term_id: string
+  class_id: string
+  subject_id: string
+}
+
+export async function fetchSequenceMarks(target: SequenceMarksTarget) {
+  return (await window.ipc.invoke('ca:get-sequence-scores', target)) as Result<{
+    read_only: boolean
+    max_score: number
+    teacher_name: string | null
+    students: Array<{ id: string; name: string; student_code: string | null; score: number | null }>
+  }>
+}
+
+export async function saveSequenceMarks(input: SequenceMarksTarget & {
+  scores: Array<{ student_id: string; score: number | null }>
+}) {
+  return (await window.ipc.invoke('ca:save-sequence-scores', input)) as Result<{ saved: number }>
 }
 
 export async function fetchCaScores(assessmentId: string) {

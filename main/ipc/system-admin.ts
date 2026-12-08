@@ -9,6 +9,10 @@ import {
   tryProvisionStaffAuth,
   type CloudAuthRole,
 } from "../services/cloud-auth";
+import {
+  getCloudAuthOperation,
+  reserveCloudAuthOperation,
+} from "../services/cloud-auth-operations";
 import { ensureMobileAccessCatalog } from "../services/ensure-mobile-access";
 import {
   prepareTeacherForMobile,
@@ -31,7 +35,7 @@ import {
 } from "../rbac/session-access";
 
 type Result<T> =
-  | { ok: true; data: T; warning?: string }
+  | { ok: true; data: T; warning?: string; cloud_operation_id?: string }
   | { ok: false; error: string };
 
 function session(): SessionData | null {
@@ -404,6 +408,15 @@ export function registerSystemAdminIpc(repos: Repositories): void {
     },
   );
 
+  ipcMain.handle("cloud-auth:operation-result", async (_e, id: string) => {
+    const s = session();
+    const result = s && typeof id === "string"
+      ? getCloudAuthOperation({ schoolId: sid(repos, s), userId: s.userId }, id)
+      : null;
+    if (!result) return { ok: false, error: "Cloud login status is unavailable." };
+    return { ok: true, data: { warning: await result } };
+  });
+
   ipcMain.handle(
     "system-admin:users-reset-password",
     async (
@@ -417,6 +430,8 @@ export function registerSystemAdminIpc(repos: Repositories): void {
       const schoolId = sid(repos, s);
       const user = admin().getUser(schoolId, input.id);
       if (!user) return { ok: false, error: "User not found." };
+      const op = reserveCloudAuthOperation({ schoolId, userId: s.userId }, user.user.email);
+      if (!op) return { ok: false, error: "A cloud login update is already running. Wait for its result before trying again." };
       try {
         svc.createUser({
           email: user.user.email,
@@ -427,19 +442,22 @@ export function registerSystemAdminIpc(repos: Repositories): void {
           permission_names: [],
           password: input.password,
         });
-        admin().patchUser(schoolId, input.id, {
-          password_hash: await hashPassword(input.password),
-          must_change_password: 1,
-        });
-        admin().revokeSessions(schoolId, input.id);
-        admin().writeAudit({
-          school_id: schoolId,
-          actor_user_id: s.userId,
-          action: "auth.password_reset",
-          entity_type: "user",
-          entity_id: input.id,
-          description: "Password reset by administrator",
-        });
+        const passwordHash = await hashPassword(input.password);
+        repos.schools.getDb().transaction(() => {
+          admin().patchUser(schoolId, input.id, {
+            password_hash: passwordHash,
+            must_change_password: 1,
+          });
+          admin().revokeSessions(schoolId, input.id);
+          admin().writeAudit({
+            school_id: schoolId,
+            actor_user_id: s.userId,
+            action: "auth.password_reset",
+            entity_type: "user",
+            entity_id: input.id,
+            description: "Password reset by administrator",
+          });
+        })();
         const cloudRole: CloudAuthRole =
           user.user.role === "teacher"
             ? "teacher"
@@ -448,42 +466,27 @@ export function registerSystemAdminIpc(repos: Repositories): void {
                 user.user.role === "bursar"
               ? user.user.role
               : "admin";
-        let warning: string | null = null;
-        if (cloudRole === "teacher" && user.user.staff_id) {
-          warning = await prepareTeacherForMobile({
-            repos,
-            schoolId,
-            staffId: user.user.staff_id,
-            email: user.user.email,
-            displayName:
-              `${user.user.first_name || ""} ${user.user.last_name || ""}`.trim() ||
-              user.user.email,
-            schoolName: repos.schools.findById(schoolId)?.name ?? null,
-            resetPassword: true,
-            password: input.password,
-          });
-        } else {
-          ensureMobileAccessCatalog(repos, schoolId);
-          warning = await tryProvisionStaffAuth({
-            email: user.user.email,
-            password: input.password,
-            role: cloudRole,
-            schoolId,
-            staffId: user.user.staff_id || null,
-            schoolName: repos.schools.findById(schoolId)?.name ?? null,
-            displayName:
-              `${user.user.first_name || ""} ${user.user.last_name || ""}`.trim() ||
-              null,
-            resetPassword: true,
-          });
-          scheduleTeacherReadySync(schoolId);
-        }
-        return {
-          ok: true,
-          data: { id: input.id },
-          ...(warning ? { warning } : {}),
-        };
+        const cloudOperationId = op.start(async () => {
+          try {
+            return await tryProvisionStaffAuth({
+              email: user.user.email,
+              password: input.password,
+              role: cloudRole,
+              schoolId,
+              staffId: user.user.staff_id || null,
+              schoolName: repos.schools.findById(schoolId)?.name ?? null,
+              displayName:
+                `${user.user.first_name || ""} ${user.user.last_name || ""}`.trim() ||
+                null,
+              resetPassword: true,
+            });
+          } finally {
+            scheduleTeacherReadySync(schoolId);
+          }
+        });
+        return { ok: true, data: { id: input.id }, cloud_operation_id: cloudOperationId };
       } catch (err) {
+        op.cancel();
         return {
           ok: false,
           error:
