@@ -25,25 +25,12 @@ const PHONE_FORMAT_HINT =
   'Use a Cameroon number without country code (9 digits, e.g. 670000001).'
 
 function resolveOptionalPhone(
-  value: string | null | undefined
+  value: string | null | undefined,
+  label = 'phone'
 ): { ok: true; phone: string | null } | { ok: false; error: string } {
   const phone = normalizeCameroonPhone(value)
   if (phone === 'invalid') {
-    return { ok: false, error: `Invalid phone. ${PHONE_FORMAT_HINT}` }
-  }
-  return { ok: true, phone }
-}
-
-function resolveRequiredPhone(
-  value: string | null | undefined,
-  label: string
-): { ok: true; phone: string } | { ok: false; error: string } {
-  const phone = normalizeCameroonPhone(value)
-  if (phone == null) {
-    return { ok: false, error: `${label} is required.` }
-  }
-  if (phone === 'invalid') {
-    return { ok: false, error: `Invalid ${label.toLowerCase()}. ${PHONE_FORMAT_HINT}` }
+    return { ok: false, error: `Invalid ${label}. ${PHONE_FORMAT_HINT}` }
   }
   return { ok: true, phone }
 }
@@ -636,9 +623,9 @@ export function registerStudentMgmtIpc(repos: Repositories): void {
         return { ok: false, error: 'Admission year is required.' }
       }
       const guardianName = input?.guardian_name?.trim() || null
-      const guardianPhoneRes = resolveRequiredPhone(
+      const guardianPhoneRes = resolveOptionalPhone(
         input?.guardian_phone,
-        'Guardian phone'
+        'guardian phone'
       )
       if (!guardianPhoneRes.ok) return guardianPhoneRes
       const phoneRes = resolveOptionalPhone(input?.phone)
@@ -763,9 +750,9 @@ export function registerStudentMgmtIpc(repos: Repositories): void {
 
         let guardian_phone: string | null | undefined
         if (input.guardian_phone !== undefined) {
-          const guardianPhoneRes = resolveRequiredPhone(
+          const guardianPhoneRes = resolveOptionalPhone(
             input.guardian_phone,
-            'Guardian phone'
+            'guardian phone'
           )
           if (!guardianPhoneRes.ok) return guardianPhoneRes
           guardian_phone = guardianPhoneRes.phone
@@ -903,7 +890,7 @@ export function registerStudentMgmtIpc(repos: Repositories): void {
 
       const phoneRes = resolveOptionalPhone(input?.phone)
       if (!phoneRes.ok) return phoneRes
-      const guardianPhoneRes = resolveOptionalPhone(input?.guardian_phone)
+      const guardianPhoneRes = resolveOptionalPhone(input?.guardian_phone, 'guardian phone')
       if (!guardianPhoneRes.ok) return guardianPhoneRes
 
       let photo_path: string | null = null

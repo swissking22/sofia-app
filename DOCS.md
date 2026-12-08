@@ -191,6 +191,7 @@ Consistent UI across all student routes: filters at top, clean tables, status ba
 - **Class list:** **Export class list** (CSV) and **Print class list** are available for the current filter. With **All classes**, print opens `/students/class-lists?class_id=all` (one page per class).
 - Click a name (or View) to open the student profile.
 - **Duplicates:** creating a student rejects an active student with the same name in the same class.
+- **Guardian phone:** optional when creating an admission, adding a student, or editing the profile. A number is validated only if entered. Missing contact details can still appear in the non-blocking **Incomplete only** filter.
 
 ### Bulk student import — `/setup/students`
 
@@ -375,11 +376,11 @@ Cameroon MINESEC secondary default: **two sequences per term**. Subject term mar
 | Screen | Path | How to use |
 |--------|------|------------|
 | Sequences | `/academic/ca` | **Create sequence** (top right) — name, term, max score → sheets for every class × subject. Table shows **name**, **date created**, **status** (Inactive / Active / Complete), progress, and **Record marks**. **Inactive** sequences also offer **Edit** (name / max score) and **Delete**. |
-| Record marks | `/academic/ca/record?name=&term_id=` | Choose **class**, then **subject** (shows **Teacher: …** from the class–subject assignment), then enter marks for each student (clamped to **0–max**; cannot enter below 0 or above max). Marks below half of max show in **red**; half or above in **black**. **Save marks** stores the sheet. ↑ / ↓ / Enter moves between mark inputs. Status updates from score coverage. |
+| Record marks | `/academic/ca/record?name=&term_id=` | Choose **class**, then **subject** (shows **Teacher: …** from the class–subject assignment), then enter marks for each student (clamped to **0–max**; cannot enter below 0 or above max). Marks below half of max show in **red**; half or above in **black**. **Save marks** stores the marks. A subject assigned to a class after the sequence was created appears automatically for that class; its sheet is created on the first save. Progress counts students awaiting marks for those subjects, even before the sheet exists. Published or locked class results are read-only. ↑ / ↓ / Enter moves between mark inputs. |
 
 **Status:** *Inactive* = no marks yet (editable/deletable); *Active* = some marks entered; *Complete* = every student slot on every sheet has a mark.
 
-**IPC:** `ca:list-sequences`, `ca:get-sequence`, `ca:open-sequence`, `ca:update-sequence`, `ca:delete-sequence`, `ca:get-scores`, `ca:save-scores`.
+**IPC:** `ca:list-sequences`, `ca:get-sequence`, `ca:open-sequence`, `ca:update-sequence`, `ca:delete-sequence`, `ca:get-sequence-scores`, `ca:save-sequence-scores`, `ca:get-scores`, `ca:save-scores`.
 
 The separate **Examinations** sidebar module is removed. Term marks use sequences only under the MINESEC profile (exam weight 0).
 

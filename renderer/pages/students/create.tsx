@@ -154,12 +154,8 @@ export default function CreateStudentPage() {
       setError("Class is required.");
       return;
     }
-    if (!guardianPhone.trim()) {
-      setError("Guardian phone is required.");
-      return;
-    }
     const normalizedGuardianPhone = normalizeCameroonPhone(guardianPhone);
-    if (normalizedGuardianPhone === "invalid" || !normalizedGuardianPhone) {
+    if (normalizedGuardianPhone === "invalid") {
       setError(`Invalid guardian phone. ${CAMEROON_PHONE_HINT}`);
       return;
     }
@@ -431,7 +427,6 @@ export default function CreateStudentPage() {
           />
           <FormField
             label="Guardian phone"
-            required
             value={guardianPhone}
             onChange={(e) => setGuardianPhone(e.target.value)}
             placeholder="670000001"
