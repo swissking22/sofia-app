@@ -50,6 +50,8 @@ import {
   missingSequenceSubjects,
   saveSequenceMarks,
   sequenceSheetTemplate,
+  sequenceTeacherName,
+  type PendingSequenceSubmission,
   type SequenceMarksTarget,
 } from '../services/results/sequence-marks'
 import { assetToDataUrl } from '../helpers/school-assets'
@@ -944,12 +946,13 @@ export function registerAcademicMgmtIpc(repos: Repositories): void {
       max_score: number
       status: CaSequenceStatus
       classes: Array<{ id: string; name: string }>
+      pending_submissions: PendingSequenceSubmission[]
       sheets: Array<{
         id: string | null
         class_id: string
         class_name: string | null
         subject_id: string
-        subject_name: string | null
+        subject_name: string
         max_score: number
       }>
     }> => {
@@ -978,12 +981,13 @@ export function registerAcademicMgmtIpc(repos: Repositories): void {
       let scored = 0
       const classMap = new Map<string, string>()
       const classSheets = new Map<string, CaAssessment[]>()
+      const pendingSubmissions: PendingSequenceSubmission[] = []
       const sheetDtos: Array<{
         id: string | null
         class_id: string
         class_name: string | null
         subject_id: string
-        subject_name: string | null
+        subject_name: string
         max_score: number
       }> = []
 
@@ -994,27 +998,45 @@ export function registerAcademicMgmtIpc(repos: Repositories): void {
         const existing = classSheets.get(a.class_id) ?? []
         existing.push(a)
         classSheets.set(a.class_id, existing)
-        sheetDtos.push({
-          id: a.id,
-          class_id: a.class_id,
-          class_name: className,
-          subject_id: a.subject_id,
-          subject_name:
-            repos.subjects.findById(a.subject_id)?.name ?? null,
-          max_score: a.max_score,
-        })
       }
 
       for (const [classId, existing] of classSheets) {
-        const missing = missingSequenceSubjects(repos, existing, classId, input.term_id)
+        const assigned = repos.subjects.findByClassId(classId)
+        const bySubjectId = new Map(assigned.map((subject) => [subject.id, subject]))
+        const missing = missingSequenceSubjects(repos, existing, classId, input.term_id, assigned)
         const activeIds = new Set(repos.students.findByClassId(classId)
           .filter((student) => student.status === 'active').map((student) => student.id))
         expected += activeIds.size * (existing.length + missing.length)
+        const trackPending = (subject: (typeof assigned)[number], recordedCount: number) => {
+          if (recordedCount >= activeIds.size) return
+          pendingSubmissions.push({
+            class_id: classId,
+            subject_id: subject.id,
+            subject_name: subject.name,
+            teacher_name: sequenceTeacherName(repos, classId, subject.id),
+            recorded_count: recordedCount,
+            expected_count: activeIds.size,
+          })
+        }
         for (const a of existing) {
-          scored += repos.ca.findScores(a.id)
+          const recordedCount = repos.ca.findScores(a.id)
             .filter((row) => row.score != null && activeIds.has(row.student_id)).length
+          scored += recordedCount
+          // Keep historical sheets and scores in storage, not in the input picker.
+          const subject = bySubjectId.get(a.subject_id)
+          if (!subject) continue
+          trackPending(subject, recordedCount)
+          sheetDtos.push({
+            id: a.id,
+            class_id: classId,
+            class_name: classMap.get(classId) ?? null,
+            subject_id: subject.id,
+            subject_name: subject.name,
+            max_score: a.max_score,
+          })
         }
         for (const subject of missing) {
+          trackPending(subject, 0)
           sheetDtos.push({
             id: null,
             class_id: classId,
@@ -1046,6 +1068,7 @@ export function registerAcademicMgmtIpc(repos: Repositories): void {
           status: caSequenceStatus(expected, scored),
           classes,
           sheets: sheetDtos,
+          pending_submissions: pendingSubmissions,
         },
       }
     }

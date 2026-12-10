@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { Repositories } from '../../db/repositories'
-import type { CaAssessment } from '../../db/types'
+import type { CaAssessment, Subject } from '../../db/types'
 
 export type SequenceMarksTarget = {
   name: string
@@ -20,11 +20,12 @@ export function sequenceClassIsReadOnly(
 
 /** A subject may belong to the sequence before its marks sheet is materialized. */
 export function missingSequenceSubjects(
-  repos: Repositories, sheets: CaAssessment[], classId: string, termId: string | null
+  repos: Repositories, sheets: CaAssessment[], classId: string, termId: string | null,
+  assigned?: Subject[]
 ) {
   if (!termId || sequenceClassIsReadOnly(repos, classId, termId)) return []
   const existing = new Set(sheets.map((sheet) => sheet.subject_id))
-  return repos.subjects.findByClassId(classId).filter((subject) => !existing.has(subject.id))
+  return (assigned ?? repos.subjects.findByClassId(classId)).filter((subject) => !existing.has(subject.id))
 }
 
 export function sequenceSheetTemplate(sheets: CaAssessment[]): CaAssessment {
@@ -60,10 +61,8 @@ function resolveTarget(repos: Repositories, schoolId: string, target: SequenceMa
   const assessment = sheets.find((sheet) => sheet.subject_id === subject_id)
   const readOnly = sequenceClassIsReadOnly(repos, class_id, term_id)
   const assigned = repos.subjects.findByClassId(class_id).find((subject) => subject.id === subject_id)
-  if (!assessment && (!assigned || readOnly)) {
-    throw new Error(readOnly ? 'Results for this class are published or locked.' :
-      'This subject is not assigned to the selected class.')
-  }
+  if (!assigned) throw new Error('This subject is not assigned to the selected class.')
+  if (!assessment && readOnly) throw new Error('Results for this class are published or locked.')
   return { assessment, template: sequenceSheetTemplate(sheets), assigned, readOnly }
 }
 
@@ -71,17 +70,30 @@ function activeStudents(repos: Repositories, classId: string) {
   return repos.students.findByClassId(classId).filter((student) => student.status === 'active')
 }
 
+export type PendingSequenceSubmission = {
+  class_id: string
+  subject_id: string
+  subject_name: string
+  teacher_name: string | null
+  recorded_count: number
+  expected_count: number
+}
+
+export function sequenceTeacherName(repos: Repositories, classId: string, subjectId: string) {
+  const staffId = repos.staff.findStaffIdForClassSubject(classId, subjectId)
+  return staffId ? repos.staff.findById(staffId)?.full_name ?? null : null
+}
+
 export function loadSequenceMarks(repos: Repositories, schoolId: string, target: SequenceMarksTarget) {
   const { assessment, template, assigned, readOnly } = resolveTarget(repos, schoolId, target)
   const byStudent = new Map(
     (assessment ? repos.ca.findScores(assessment.id) : []).map((row) => [row.student_id, row.score])
   )
-  const staffId = repos.staff.findStaffIdForClassSubject(target.class_id, target.subject_id)
   return {
     read_only: readOnly,
     max_score: (assessment ?? template).max_score,
-    subject_name: assigned?.name ?? repos.subjects.findById(target.subject_id)?.name ?? null,
-    teacher_name: staffId ? repos.staff.findById(staffId)?.full_name ?? null : null,
+    subject_name: assigned.name,
+    teacher_name: sequenceTeacherName(repos, target.class_id, target.subject_id),
     students: activeStudents(repos, target.class_id).map((student) => ({
       id: student.id,
       name: student.name,
