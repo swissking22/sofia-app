@@ -10,7 +10,7 @@ jest.unstable_mockModule('../../main/auth', () => ({
 
 const { registerAcademicMgmtIpc } = await import('../../main/ipc/academic-mgmt')
 
-describe('desktop marks entry for late-added sequence subjects', () => {
+describe('desktop marks entry when sequence subjects change', () => {
   const stamp = '2026-09-22T09:00:00Z'
   const sequence = { name: 'Sequence 1', term_id: 'term-1' }
   const target = { ...sequence, class_id: 'form-1', subject_id: 'science' }
@@ -73,6 +73,42 @@ describe('desktop marks entry for late-added sequence subjects', () => {
     expect(repos.ca.findBySchool('school-1')).toHaveLength(1)
   })
 
+  it('tracks empty, partial and complete marks for current class-subject pairs', () => {
+    db.prepare("INSERT INTO staff (id, school_id, full_name, staff_type, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)")
+      .run('staff-1', 'school-1', 'Teacher One', 'teacher', stamp, stamp)
+    db.prepare("INSERT INTO staff_subjects (id, staff_id, subject_id, class_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)")
+      .run('assignment-1', 'staff-1', 'science', 'form-1', stamp, stamp)
+    db.prepare('INSERT INTO subjects (id, name, school_id, class_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .run('history', 'History', 'school-1', 'form-2', stamp, stamp)
+    repos.ca.create({
+      school_id: 'school-1', class_id: 'form-2', subject_id: 'history', ...sequence,
+      academic_year_id: 'year-1', max_score: 30, weight_percent: 65,
+    })
+
+    const pending = (recorded_count: number) => expect.objectContaining({
+      class_id: 'form-1', subject_id: 'science', subject_name: 'Science',
+      teacher_name: 'Teacher One', expected_count: 2, recorded_count,
+    })
+    const save = (student_id: string, score: number) =>
+      call('ca:save-sequence-scores', { ...target, scores: [{ student_id, score }] })
+    const otherClass = expect.objectContaining({
+      class_id: 'form-2', subject_id: 'history', teacher_name: null, expected_count: 1, recorded_count: 0,
+    })
+    const check = (rows: unknown[]) => {
+      const result = call('ca:get-sequence', sequence) as { ok: boolean; data: { pending_submissions: unknown[] } }
+      expect(result.ok).toBe(true)
+      expect(result.data.pending_submissions).toHaveLength(rows.length)
+      expect(result.data.pending_submissions).toEqual(expect.arrayContaining(rows))
+    }
+    check([pending(0), otherClass])
+    expect(save('student-1', 0)).toMatchObject({ ok: true })
+    check([pending(1), otherClass])
+    expect(save('student-2', 25)).toMatchObject({ ok: true })
+    check([otherClass])
+    db.prepare("UPDATE students SET status = 'withdrawn' WHERE id = 'other'").run()
+    check([])
+  })
+
   it('creates exactly one sheet on first save and preserves existing marks', () => {
     const save = (student_id: string, score: number) =>
       call('ca:save-sequence-scores', { ...target, scores: [{ student_id, score }] })
@@ -90,6 +126,49 @@ describe('desktop marks entry for late-added sequence subjects', () => {
       ok: true, data: [{ status: 'complete', expected_slots: 4, scored_slots: 4 }],
     })
   })
+
+  it.each(['deleted', 'removed from the class'] as const)(
+    'hides an existing sheet when its subject is %s without changing saved marks',
+    (change) => {
+      repos.ca.upsertScore({ assessment_id: originalId, student_id: 'student-2', score: null })
+      const previous = repos.ca.findScores(originalId)
+      if (change === 'deleted') {
+        repos.subjects.delete('maths')
+      } else {
+        db.prepare('INSERT INTO departments (id, school_id, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)')
+          .run('department-1', 'school-1', 'General', stamp, stamp)
+        repos.subjects.updateWithClasses('maths', {
+          name: 'Mathematics', department_id: 'department-1', coefficient: 1, class_ids: ['form-2'],
+        })
+        expect(repos.subjects.findById('maths')?.name).toBe('Mathematics')
+        expect(repos.subjects.findByClassId('form-2').map((subject) => subject.id)).toContain('maths')
+      }
+
+      expect(call('ca:get-sequence', sequence)).toMatchObject({
+        ok: true, data: {
+          sheets: [{ id: null, subject_id: 'science', subject_name: 'Science' }],
+          pending_submissions: [{ subject_id: 'science', recorded_count: 0, expected_count: 2 }],
+        },
+      })
+      const stale = { ...target, subject_id: 'maths' }
+      const denied = { ok: false, error: expect.stringMatching(/not assigned/) }
+      expect(call('ca:get-sequence-scores', stale)).toMatchObject(denied)
+      expect(call('ca:save-sequence-scores', {
+        ...stale, scores: [{ student_id: 'student-1', score: 4 }],
+      })).toMatchObject(denied)
+      expect(repos.ca.findById(originalId)?.subject_id).toBe('maths')
+      expect(repos.ca.findScores(originalId)).toEqual(previous)
+
+      if (change === 'removed from the class') {
+        repos.subjects.updateWithClasses('maths', {
+          name: 'Mathematics', department_id: 'department-1', coefficient: 1, class_ids: ['form-1', 'form-2'],
+        })
+        expect(call('ca:get-sequence-scores', stale)).toMatchObject({
+          ok: true, data: { students: [{ score: 19 }, { score: null }] },
+        })
+      }
+    }
+  )
 
   it('rejects out-of-class or invalid marks and rolls back the sheet and outbox on failure', () => {
     expect(call('ca:save-sequence-scores', { ...target, scores: [{ student_id: 'other', score: 15 }] })).toMatchObject({ ok: false })

@@ -1,6 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { useRouter } from "next/router";
+import { PendingSequenceSubmissions } from "../../../components/academic/PendingSequenceSubmissions";
 import { AppShell } from "../../../components/layout/AppShell";
 import {
   fetchSequenceMarks,
@@ -100,7 +101,7 @@ export default function CaRecordMarksPage() {
       seen.add(sheet.subject_id);
       out.push({
         id: sheet.subject_id,
-        name: sheet.subject_name || "Subject",
+        name: sheet.subject_name,
       });
     }
     return out.sort((a, b) => a.name.localeCompare(b.name));
@@ -282,6 +283,15 @@ export default function CaRecordMarksPage() {
         <div className="mb-4 rounded-xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
           {success}
         </div>
+      ) : null}
+
+      {sequence ? (
+        <PendingSequenceSubmissions
+          sequence={sequence}
+          refreshing={loadingSeq}
+          refreshDisabled={saving}
+          onRefresh={() => void loadSequence()}
+        />
       ) : null}
 
       {loadingSeq ? (

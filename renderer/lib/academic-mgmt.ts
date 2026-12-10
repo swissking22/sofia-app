@@ -156,12 +156,20 @@ export interface CaSequenceDetailDto {
   max_score: number
   status: CaSequenceStatus
   classes: Array<{ id: string; name: string }>
+  pending_submissions: Array<{
+    class_id: string
+    subject_id: string
+    subject_name: string
+    teacher_name: string | null
+    recorded_count: number
+    expected_count: number
+  }>
   sheets: Array<{
     id: string | null
     class_id: string
     class_name: string | null
     subject_id: string
-    subject_name: string | null
+    subject_name: string
     max_score: number
   }>
 }
