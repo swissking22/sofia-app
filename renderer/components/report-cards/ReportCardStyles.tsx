@@ -138,13 +138,10 @@ export function ReportCardStyles() {
       }
       .rc-col-subject {
         text-align: left !important;
-        width: 22%;
-      }
-      .rc-col-comp {
-        width: 12%;
+        width: 24%;
       }
       .rc-col-mk {
-        width: 8%;
+        width: 9%;
       }
       .rc-col-num {
         width: 8%;
@@ -173,10 +170,6 @@ export function ReportCardStyles() {
         font-size: 7.5pt;
         font-style: italic;
         color: #333;
-      }
-      .rc-comp {
-        font-size: 8pt;
-        text-align: center;
       }
       .rc-mk-cell {
         padding: 0 !important;
@@ -228,12 +221,15 @@ export function ReportCardStyles() {
       .rc-compact-summary {
         display: flex;
         flex-wrap: wrap;
-        gap: 6px 18px;
-        margin-top: 10px;
-        padding: 6px 8px;
-        border: 1px solid #222;
-        font-size: 9pt;
+        gap: 8px 22px;
+        margin-top: 12px;
+        padding: 10px 12px;
+        border: 1.5px solid #222;
+        font-size: 11pt;
+        font-weight: 700;
       }
+      .rc-compact-summary span { font-weight: 700; }
+      .rc-compact-summary strong { font-weight: 800; }
       .rc-principal-sign {
         margin-top: 18px;
         text-align: center;

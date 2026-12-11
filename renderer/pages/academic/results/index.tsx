@@ -855,6 +855,14 @@ export default function ResultsIndexPage() {
 
               <button
                 type="button"
+                disabled={!run || summaries.length === 0 || viewMode !== "class_overview"}
+                onClick={() => window.print()}
+                className="rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 print:hidden"
+              >
+                Print Term Results Sheet
+              </button>
+              <button
+                type="button"
                 disabled={!run || run.status === "locked"}
                 onClick={() => void handleLock()}
                 className="rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-purple-700 hover:bg-purple-50 disabled:opacity-50"
@@ -1195,6 +1203,51 @@ export default function ResultsIndexPage() {
       )}
 
       {/* CONFIRMATION MODAL */}
+      {viewMode === "class_overview" && summaries.length > 0 ? (
+        <section id="term-results-print" aria-hidden="true">
+          <header className="term-print-header">
+            <h1>SCHOOL TERM RESULTS</h1>
+            <h2>TERM RESULTS SHEET</h2>
+            <p>{selectedClassObj?.name || "Class"} · {selectedTermObj?.name || "Term"}</p>
+            <p>Academic Year: {meta?.academic_year?.name || "—"}</p>
+            <p>Class Average: {formatScore(classSummary?.class_average)}/20</p>
+          </header>
+          <table className="term-print-table">
+            <thead><tr><th>Pos.</th><th>Student Name</th><th>Student ID</th><th>Total Weighted</th><th>Total Coeff.</th><th>Average /20</th><th>Grade</th><th>Status</th></tr></thead>
+            <tbody>
+              {summaries.map((s) => (
+                <tr key={s.student_id}>
+                  <td>{s.position ?? "—"}</td><td>{s.student_name}</td><td>{s.student_code || "—"}</td>
+                  <td>{formatScore(s.total_weighted_marks ?? s.total)}</td><td>{formatScore(s.total_coefficients)}</td>
+                  <td>{formatScore(s.average)}</td><td>{s.grade || "—"}</td>
+                  <td>{s.status || (s.average >= (calcProfile?.pass_mark ?? 10) ? "PASSED" : "FAILED")}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <footer className="term-print-footer">Sofia - powered by Cherub®</footer>
+        </section>
+      ) : null}
+      <style jsx global>{`
+        #term-results-print { display: none; }
+        @media print {
+          @page { size: A4 portrait; margin: 12mm; }
+          body * { visibility: hidden !important; }
+          #term-results-print, #term-results-print * { visibility: visible !important; }
+          #term-results-print { display: block !important; position: absolute; inset: 0 auto auto 0; width: 100%; color: #111; background: #fff; font-family: "Times New Roman", Times, serif; }
+          .term-print-header { text-align: center; margin-bottom: 18px; }
+          .term-print-header h1 { font-size: 17pt; font-weight: 700; text-transform: uppercase; }
+          .term-print-header h2 { margin-top: 8px; font-size: 14pt; font-weight: 700; }
+          .term-print-header p { margin-top: 3px; font-size: 10pt; }
+          .term-print-table { width: 100%; border-collapse: collapse; font-size: 9pt; }
+          .term-print-table th, .term-print-table td { border: 1px solid #222; padding: 6px 5px; }
+          .term-print-table th { background: #eee !important; font-weight: 700; text-align: center; }
+          .term-print-table td { text-align: center; }
+          .term-print-table td:nth-child(2) { text-align: left; }
+          .term-print-table tr { break-inside: avoid; }
+          .term-print-footer { margin-top: 18px; border-top: 1px solid #333; padding-top: 6px; text-align: center; font-size: 9pt; font-weight: 700; }
+        }
+      `}</style>
       {showConfirmModal ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-2xs">
           <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">

@@ -116,7 +116,6 @@ export function OfficialReportCard({ payload, generatedAt }: Props) {
           <thead>
             <tr>
               <th className="rc-col-subject">Subject / Teacher</th>
-              <th className="rc-col-comp">Competences</th>
               <th className="rc-col-mk">Mk/20</th>
               <th className="rc-col-num">Av/20</th>
               <th className="rc-col-num">Coeff</th>
@@ -129,7 +128,7 @@ export function OfficialReportCard({ payload, generatedAt }: Props) {
           <tbody>
             {subjects.length === 0 ? (
               <tr>
-                <td colSpan={9} className="rc-empty">
+                <td colSpan={8} className="rc-empty">
                   No offered subjects recorded for this term.
                 </td>
               </tr>
@@ -152,7 +151,6 @@ export function OfficialReportCard({ payload, generatedAt }: Props) {
                         </span>
                       ) : null}
                     </td>
-                    <td className="rc-comp">{s.competences || "—"}</td>
                     <td className="rc-mk-cell">
                       <div className="rc-mk-stack">
                         {seq.map((m, mi) => (
@@ -181,7 +179,7 @@ export function OfficialReportCard({ payload, generatedAt }: Props) {
             )}
             {/* Totals / average / status row */}
             <tr className="rc-totals-row">
-              <td colSpan={4} className="rc-totals-label">
+              <td colSpan={3} className="rc-totals-label">
                 Totals
               </td>
               <td className="rc-num rc-strong">
@@ -262,9 +260,7 @@ export function OfficialReportCard({ payload, generatedAt }: Props) {
           <p className="rc-footer-id rc-mono">
             ID: {payload.student.student_code || "—"}
           </p>
-          {payload.document.footer ? (
-            <p className="rc-footer-note">{payload.document.footer}</p>
-          ) : null}
+          <p className="rc-footer-note">Sofia - powered by Cherub®</p>
           {generatedAt ? (
             <p className="rc-generated">
               Generated {formatDisplayDateTime(generatedAt)}
