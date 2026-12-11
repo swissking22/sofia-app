@@ -138,13 +138,10 @@ export function ReportCardStyles() {
       }
       .rc-col-subject {
         text-align: left !important;
-        width: 22%;
-      }
-      .rc-col-comp {
-        width: 12%;
+        width: 24%;
       }
       .rc-col-mk {
-        width: 8%;
+        width: 9%;
       }
       .rc-col-num {
         width: 8%;
@@ -173,10 +170,6 @@ export function ReportCardStyles() {
         font-size: 7.5pt;
         font-style: italic;
         color: #333;
-      }
-      .rc-comp {
-        font-size: 8pt;
-        text-align: center;
       }
       .rc-mk-cell {
         padding: 0 !important;
