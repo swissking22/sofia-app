@@ -910,6 +910,7 @@ Key libs for built modules:
 
 | Date | Change |
 |------|--------|
+| 2026-12-11 | **Release 1.0.14:** official report cards now show competence-based remarks (CNA/CAA/CA/CWA/CVWA), hide the Competences column temporarily, emphasize student/class averages, and use the “Sofia - powered by Cherub®” footer. Academic Results adds a printable class term-results sheet. |
 | 2026-12-08 | **Release 1.0.12:** Show late-added subjects in Desktop Record marks and create the sheet on first save; separate local teacher email/password saves from cloud login updates so slow connections do not keep the forms waiting. Preserves the fixes shipped in 1.0.11. |
 | 2026-10-27 | **Release 1.0.11:** bumped `package.json` to **1.0.11** and tagged `v1.0.11` for Windows GitHub Release publish (edit user names; permanent custom-role delete). |
 | 2026-10-26 | **Users & Roles:** edit a user’s first/last name from the user detail modal (`system-admin:users-update` → `patchUser` + outbox UPDATE) so the new name shows in the Users list and on other desks after Sync Now. **Roles:** select and permanently soft-delete custom roles (`system-admin:roles-delete` → `softDeleteRole`, clears `role_permissions` then role DELETE); system roles and roles with assigned users remain blocked. |
