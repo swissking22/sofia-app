@@ -221,12 +221,15 @@ export function ReportCardStyles() {
       .rc-compact-summary {
         display: flex;
         flex-wrap: wrap;
-        gap: 6px 18px;
-        margin-top: 10px;
-        padding: 6px 8px;
-        border: 1px solid #222;
-        font-size: 9pt;
+        gap: 8px 22px;
+        margin-top: 12px;
+        padding: 10px 12px;
+        border: 1.5px solid #222;
+        font-size: 11pt;
+        font-weight: 700;
       }
+      .rc-compact-summary span { font-weight: 700; }
+      .rc-compact-summary strong { font-weight: 800; }
       .rc-principal-sign {
         margin-top: 18px;
         text-align: center;
