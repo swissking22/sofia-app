@@ -67,6 +67,16 @@ const DAY_LABELS: Record<number, string> = {
 
 type Result<T> = { ok: true; data: T } | { ok: false; error: string }
 
+/** Competence remark bands for subject marks out of 20. */
+function competenceRemarkForMark(mark: number | null | undefined): string {
+  if (mark == null || !Number.isFinite(mark) || mark < 0 || mark > 20) return ''
+  if (mark < 10) return 'CNA'
+  if (mark < 13) return 'CAA'
+  if (mark < 15) return 'CA'
+  if (mark < 17) return 'CWA'
+  return 'CVWA'
+}
+
 function resolveSchoolId(repos: Repositories): string | null {
   const session = getSession()
   if (session?.schoolId) return session.schoolId
@@ -2506,7 +2516,7 @@ export function registerAcademicMgmtIpc(repos: Repositories): void {
                 subjectPositionMap.get(
                   `${summary.student_id}:${r.subject_id}`
                 ) ?? null,
-              remark: r.remark ?? '',
+              remark: competenceRemarkForMark(mark),
             }
           })
 
