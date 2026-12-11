@@ -14,7 +14,7 @@ export const DOCUMENT_TEMPLATE_DEFS: Array<{
     key: 'report_card',
     title: 'Report Card Template',
     defaultHeader: 'Official Term Report Card',
-    defaultFooter: 'This report is computer generated and valid without stamp.',
+    defaultFooter: 'Sofia - powered by Cherub®',
     signatureLabel: 'Principal',
   },
   {
