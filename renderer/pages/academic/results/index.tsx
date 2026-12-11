@@ -1206,7 +1206,7 @@ export default function ResultsIndexPage() {
       {viewMode === "class_overview" && summaries.length > 0 ? (
         <section id="term-results-print" aria-hidden="true">
           <header className="term-print-header">
-            <h1>{meta?.school?.name || "School"}</h1>
+            <h1>SCHOOL TERM RESULTS</h1>
             <h2>TERM RESULTS SHEET</h2>
             <p>{selectedClassObj?.name || "Class"} · {selectedTermObj?.name || "Term"}</p>
             <p>Academic Year: {meta?.academic_year?.name || "—"}</p>
