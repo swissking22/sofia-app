@@ -843,7 +843,7 @@ Academic status: {{academic.status}}</p>
     category: 'academic',
     typeCode: 'RC',
     header: 'Official Term Report Card',
-    footer: 'This report is computer generated and valid without stamp.',
+    footer: 'Sofia - powered by Cherub®',
     body: `<p>Student: {{student.name}} · {{student.class}} · {{academic.year}} {{academic.term}}</p>
 {{transcript.results}}`,
     signatureLabel: 'Principal',
