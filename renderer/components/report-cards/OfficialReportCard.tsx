@@ -260,9 +260,7 @@ export function OfficialReportCard({ payload, generatedAt }: Props) {
           <p className="rc-footer-id rc-mono">
             ID: {payload.student.student_code || "—"}
           </p>
-          {payload.document.footer ? (
-            <p className="rc-footer-note">{payload.document.footer}</p>
-          ) : null}
+          <p className="rc-footer-note">Sofia - powered by Cherub®</p>
           {generatedAt ? (
             <p className="rc-generated">
               Generated {formatDisplayDateTime(generatedAt)}
