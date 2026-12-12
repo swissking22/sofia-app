@@ -197,8 +197,7 @@ export default function ReportCardsIndexPage() {
             disabled={!cards.some((card) => card.status === "generated")}
             className="inline-flex items-center rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            Print all generated (
-            {cards.filter((card) => card.status === "generated").length})
+            Print all generated ({cards.filter((card) => card.status === "generated").length})
           </button>
           <Link
           href={`/academic/report-cards/generate${generateQuery ? `?${generateQuery}` : ""}`}
