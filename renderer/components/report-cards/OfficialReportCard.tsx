@@ -250,7 +250,6 @@ export function OfficialReportCard({ payload, generatedAt }: Props) {
             ) : null}
           </div>
           <p className="rc-sign-line">Signature</p>
-          <p className="rc-sign-date">Date: {reportDate}</p>
         </section>
       ) : null}
 
@@ -262,6 +261,7 @@ export function OfficialReportCard({ payload, generatedAt }: Props) {
             ID: {payload.student.student_code || "—"}
           </p>
           <p className="rc-footer-note">Sofia - powered by Cherub®</p>
+          <p className="rc-footer-date">Date: {reportDate}</p>
           {generatedAt ? (
             <p className="rc-generated">
               Generated {formatDisplayDateTime(generatedAt)}
