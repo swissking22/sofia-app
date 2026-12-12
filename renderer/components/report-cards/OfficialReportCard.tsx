@@ -40,6 +40,9 @@ export function OfficialReportCard({ payload, generatedAt }: Props) {
     payload.summary.total_weighted_marks ??
     subjects.reduce((a, s) => a + (s.weighted_mark ?? 0), 0);
   const status = (payload.summary.status || "—").toUpperCase();
+  const reportDate = new Intl.DateTimeFormat("en-GB", {
+    day: "2-digit", month: "long", year: "numeric",
+  }).format(new Date());
 
   return (
     <article className="rc-doc text-slate-900">
@@ -244,12 +247,9 @@ export function OfficialReportCard({ payload, generatedAt }: Props) {
                 alt=""
                 className="rc-stamp-img"
               />
-            ) : (
-              <span className="rc-stamp-placeholder">Stamp</span>
-            )}
+            ) : null}
           </div>
-          <p className="rc-sign-line">Signature &amp; Stamp</p>
-          <p className="rc-sign-date">Date: ____________________</p>
+          <p className="rc-sign-line">Signature</p>
         </section>
       ) : null}
 
@@ -261,6 +261,7 @@ export function OfficialReportCard({ payload, generatedAt }: Props) {
             ID: {payload.student.student_code || "—"}
           </p>
           <p className="rc-footer-note">Sofia - powered by Cherub®</p>
+          <p className="rc-footer-date">Date: {reportDate}</p>
           {generatedAt ? (
             <p className="rc-generated">
               Generated {formatDisplayDateTime(generatedAt)}
