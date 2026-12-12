@@ -297,8 +297,14 @@ export function ReportCardStyles() {
         margin: 2px 0 0;
       }
       .rc-footer-note {
-        margin: 4px 0 0;
+        margin: 3px 0 0;
         color: #555;
+      }
+      .rc-footer-date {
+        margin: 2px 0 0;
+        color: #333;
+        font-size: 8pt;
+        font-weight: 700;
       }
       .rc-generated {
         margin: 4px 0 0;
@@ -334,7 +340,7 @@ export function ReportCardStyles() {
         size: A4 portrait;
         margin: 7mm;
       }
-      .rc-print-page { break-after: page; page-break-after: always; }
+      .rc-print-page { break-after: page; page-break-after: always; break-inside: avoid; page-break-inside: avoid; }
       .rc-print-page:last-child { break-after: auto; page-break-after: auto; }
       @media print {
         html,
