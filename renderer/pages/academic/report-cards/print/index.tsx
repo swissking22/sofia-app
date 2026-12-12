@@ -17,8 +17,10 @@ type PrintableCard = {
 
 export default function ReportCardsPrintPage() {
   const router = useRouter();
-  const classId = typeof router.query.class_id === "string" ? router.query.class_id : "";
-  const termId = typeof router.query.term_id === "string" ? router.query.term_id : "";
+  const classId =
+    typeof router.query.class_id === "string" ? router.query.class_id : "";
+  const termId =
+    typeof router.query.term_id === "string" ? router.query.term_id : "";
   const [cards, setCards] = React.useState<PrintableCard[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState("");
@@ -39,15 +41,23 @@ export default function ReportCardsPrintPage() {
         setLoading(false);
         return;
       }
-      const generated = list.data.filter((card) => card.status === "generated");
+      const generated = list.data.filter(
+        (card) => card.status === "generated",
+      );
       if (!generated.length) {
         setCards([]);
         setError("There are no generated report cards for the selected filters.");
         setLoading(false);
         return;
       }
-      const results = await Promise.all(generated.map((card) => fetchReportCard(card.id)));
-      if (cancelled) return;
+      const results = [];
+      for (let offset = 0; offset < generated.length; offset += 20) {
+        const batch = await Promise.all(
+          generated.slice(offset, offset + 20).map((card) => fetchReportCard(card.id)),
+        );
+        results.push(...batch);
+        if (cancelled) return;
+      }
       const failed = results.find((result) => !result.ok);
       if (failed && !failed.ok) {
         setError(failed.error);
@@ -56,11 +66,13 @@ export default function ReportCardsPrintPage() {
       }
       const loaded = results.flatMap((result, index) =>
         result.ok && result.data.payload
-          ? [{
-              id: generated[index].id,
-              payload: normalizeReportCardPayload(result.data.payload),
-              generatedAt: result.data.generated_at,
-            }]
+          ? [
+              {
+                id: generated[index].id,
+                payload: normalizeReportCardPayload(result.data.payload),
+                generatedAt: result.data.generated_at,
+              },
+            ]
           : [],
       );
       if (loaded.length !== generated.length) {
@@ -108,8 +120,14 @@ export default function ReportCardsPrintPage() {
       ) : cards.length ? (
         <div className="rc-bulk-print">
           {cards.map((card) => (
-            <section className="rc-print-page bg-white px-4 py-4 shadow-sm print:px-0 print:py-0 print:shadow-none" key={card.id}>
-              <OfficialReportCard payload={card.payload} generatedAt={card.generatedAt} />
+            <section
+              className="rc-print-page bg-white px-4 py-4 shadow-sm print:px-0 print:py-0 print:shadow-none"
+              key={card.id}
+            >
+              <OfficialReportCard
+                payload={card.payload}
+                generatedAt={card.generatedAt}
+              />
             </section>
           ))}
         </div>
