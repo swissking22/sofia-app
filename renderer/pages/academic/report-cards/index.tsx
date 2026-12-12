@@ -70,8 +70,11 @@ export default function ReportCardsIndexPage() {
   function printAllGenerated() {
     const generatedCards = cards.filter((card) => card.status === "generated");
     if (!generatedCards.length) return;
-    const ids = generatedCards.map((card) => card.id).join(",");
-    void router.push(`/academic/report-cards/print?ids=${encodeURIComponent(ids)}`);
+    const query = new URLSearchParams({
+      ...(classId ? { class_id: classId } : {}),
+      ...(termId ? { term_id: termId } : {}),
+    }).toString();
+    void router.push(`/academic/report-cards/print${query ? `?${query}` : ""}`);
   }
 
   function exportSelected() {
