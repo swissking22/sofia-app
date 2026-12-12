@@ -3,7 +3,7 @@ import { useRouter } from "next/router";
 import { AppShell } from "../../../../components/layout/AppShell";
 import { OfficialReportCard } from "../../../../components/report-cards/OfficialReportCard";
 import { ReportCardStyles } from "../../../../components/report-cards/ReportCardStyles";
-import { fetchReportCard } from "../../../../lib/academic-mgmt";
+import { fetchReportCard, fetchReportCards } from "../../../../lib/academic-mgmt";
 import {
   normalizeReportCardPayload,
   type ReportCardPayload,
@@ -17,27 +17,36 @@ type PrintableCard = {
 
 export default function ReportCardsPrintPage() {
   const router = useRouter();
-  const idsParam = typeof router.query.ids === "string" ? router.query.ids : "";
-  const ids = React.useMemo(
-    () => Array.from(new Set(idsParam.split(",").map((id) => id.trim()).filter(Boolean))),
-    [idsParam],
-  );
+  const classId = typeof router.query.class_id === "string" ? router.query.class_id : "";
+  const termId = typeof router.query.term_id === "string" ? router.query.term_id : "";
   const [cards, setCards] = React.useState<PrintableCard[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState("");
 
   React.useEffect(() => {
     if (!router.isReady) return;
-    if (!ids.length) {
-      setError("No report cards were selected for printing.");
-      setLoading(false);
-      return;
-    }
     let cancelled = false;
     void (async () => {
       setLoading(true);
       setError("");
-      const results = await Promise.all(ids.map((id) => fetchReportCard(id)));
+      const list = await fetchReportCards({
+        class_id: classId || undefined,
+        term_id: termId || null,
+      });
+      if (cancelled) return;
+      if (!list.ok) {
+        setError(list.error);
+        setLoading(false);
+        return;
+      }
+      const generated = list.data.filter((card) => card.status === "generated");
+      if (!generated.length) {
+        setCards([]);
+        setError("There are no generated report cards for the selected filters.");
+        setLoading(false);
+        return;
+      }
+      const results = await Promise.all(generated.map((card) => fetchReportCard(card.id)));
       if (cancelled) return;
       const failed = results.find((result) => !result.ok);
       if (failed && !failed.ok) {
@@ -48,13 +57,13 @@ export default function ReportCardsPrintPage() {
       const loaded = results.flatMap((result, index) =>
         result.ok && result.data.payload
           ? [{
-              id: ids[index],
+              id: generated[index].id,
               payload: normalizeReportCardPayload(result.data.payload),
               generatedAt: result.data.generated_at,
             }]
           : [],
       );
-      if (loaded.length !== ids.length) {
+      if (loaded.length !== generated.length) {
         setError("One or more report cards could not be loaded. Please return to the list and try again.");
         setLoading(false);
         return;
@@ -63,14 +72,14 @@ export default function ReportCardsPrintPage() {
       setLoading(false);
     })();
     return () => { cancelled = true; };
-  }, [router.isReady, ids]);
+  }, [router.isReady, classId, termId]);
 
   return (
     <AppShell
       title="Print report cards"
       breadcrumb={["Academic Management", "Report Cards", "Mass print"]}
       heading="Print report cards"
-      subtitle={`${cards.length || ids.length} report card(s) — one A4 page per student.`}
+      subtitle={`${cards.length} report card(s) — one A4 page per student.`}
     >
       {error ? (
         <div className="mb-4 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-600 print:hidden">
