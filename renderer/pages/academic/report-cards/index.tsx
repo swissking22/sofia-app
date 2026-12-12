@@ -67,6 +67,13 @@ export default function ReportCardsIndexPage() {
     if (allSelected) setSelectedIds([]);
     else setSelectedIds(cards.map((c) => c.id));
   }
+  function printAllGenerated() {
+    const generatedCards = cards.filter((card) => card.status === "generated");
+    if (!generatedCards.length) return;
+    const ids = generatedCards.map((card) => card.id).join(",");
+    void router.push(`/academic/report-cards/print?ids=${encodeURIComponent(ids)}`);
+  }
+
   function exportSelected() {
     const target = cards.filter((c) => selectedIds.includes(c.id));
     if (!target.length) return;
@@ -180,6 +187,15 @@ export default function ReportCardsIndexPage() {
           </label>
         </div>
 
+        <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={printAllGenerated}
+          disabled={!cards.some((card) => card.status === "generated")}
+          className="inline-flex items-center rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          Print all generated ({cards.filter((card) => card.status === "generated").length})
+        </button>
         <Link
           href={`/academic/report-cards/generate${generateQuery ? `?${generateQuery}` : ""}`}
           className="inline-flex items-center gap-1.5 rounded-xl bg-(--sofia-primary) px-4 py-2.5 text-sm font-semibold text-white"
@@ -187,6 +203,7 @@ export default function ReportCardsIndexPage() {
           <Icon icon={Add01Icon} size={16} />
           Generate report cards
         </Link>
+        </div>
       </div>
 
       {loading ? (
