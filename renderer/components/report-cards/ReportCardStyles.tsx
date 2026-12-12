@@ -88,8 +88,8 @@ export function ReportCardStyles() {
         font-style: italic;
       }
       .rc-period {
-        margin: 2px 0 0;
-        font-size: 10pt;
+        margin: 1px 0 0;
+        font-size: 8.5pt;
       }
       .rc-student-row {
         display: grid;
@@ -112,7 +112,7 @@ export function ReportCardStyles() {
       }
       .rc-mono {
         font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-        font-size: 9pt;
+        font-size: 8pt;
       }
       .rc-results {
         margin-top: 4px;
@@ -210,7 +210,7 @@ export function ReportCardStyles() {
       }
       .rc-totals-row td {
         background: #f7f7f7;
-        font-size: 9pt;
+        font-size: 8pt;
       }
       .rc-totals-label {
         text-align: right;
@@ -236,13 +236,13 @@ export function ReportCardStyles() {
       }
       .rc-sign-label {
         margin: 0;
-        font-size: 9pt;
+        font-size: 8pt;
         font-weight: 700;
         text-transform: uppercase;
       }
       .rc-sign-name {
         margin: 4px 0 0;
-        font-size: 9pt;
+        font-size: 8pt;
       }
       .rc-sign-area {
         margin: 4px auto 0;
@@ -290,7 +290,7 @@ export function ReportCardStyles() {
       .rc-footer-name {
         margin: 0;
         font-weight: 700;
-        font-size: 10pt;
+        font-size: 9pt;
         color: #111;
       }
       .rc-footer-id {
