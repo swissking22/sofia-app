@@ -46,14 +46,18 @@ export default function ReportCardsPrintPage() {
       );
       if (!generated.length) {
         setCards([]);
-        setError("There are no generated report cards for the selected filters.");
+        setError(
+          "There are no generated report cards for the selected filters.",
+        );
         setLoading(false);
         return;
       }
       const results: Awaited<ReturnType<typeof fetchReportCard>>[] = [];
       for (let offset = 0; offset < generated.length; offset += 20) {
         const batch = await Promise.all(
-          generated.slice(offset, offset + 20).map((card) => fetchReportCard(card.id)),
+          generated
+            .slice(offset, offset + 20)
+            .map((card) => fetchReportCard(card.id)),
         );
         results.push(...batch);
         if (cancelled) return;
@@ -76,14 +80,26 @@ export default function ReportCardsPrintPage() {
           : [],
       );
       if (loaded.length !== generated.length) {
-        setError("One or more report cards could not be loaded. Please return to the list and try again.");
+        setError(
+          "One or more report cards could not be loaded. Please return to the list and try again.",
+        );
         setLoading(false);
         return;
       }
       setCards(loaded);
       setLoading(false);
-    })();
-    return () => { cancelled = true; };
+    })().catch((cause: unknown) => {
+      if (cancelled) return;
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "Unable to prepare report cards for printing.",
+      );
+      setLoading(false);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [router.isReady, classId, termId]);
 
   return (
