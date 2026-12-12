@@ -4,17 +4,17 @@ export function ReportCardStyles() {
     <style jsx global>{`
       .rc-doc {
         font-family: "Times New Roman", Times, "Liberation Serif", serif;
-        font-size: 10.5pt;
+        font-size: 8.5pt;
         color: #111;
-        line-height: 1.3;
+        line-height: 1.15;
       }
       .rc-gov-header {
         display: grid;
         grid-template-columns: 1fr auto 1fr;
-        gap: 10px;
+        gap: 7px;
         align-items: start;
         border-bottom: 1.5px solid #111;
-        padding-bottom: 8px;
+        padding-bottom: 5px;
       }
       .rc-gov-col {
         font-size: 8.5pt;
@@ -37,7 +37,7 @@ export function ReportCardStyles() {
         margin: 4px 0 2px;
         font-weight: 700;
         text-transform: uppercase;
-        font-size: 10pt;
+        font-size: 8.5pt;
       }
       .rc-gov-contact {
         margin: 0;
@@ -50,41 +50,41 @@ export function ReportCardStyles() {
         font-size: 8.5pt;
       }
       .rc-gov-logo {
-        width: 72px;
-        height: 72px;
+        width: 54px;
+        height: 54px;
         display: flex;
         align-items: center;
         justify-content: center;
       }
       .rc-gov-logo img {
-        max-width: 72px;
-        max-height: 72px;
+        max-width: 54px;
+        max-height: 54px;
         object-fit: contain;
       }
       .rc-logo-fallback {
-        width: 64px;
-        height: 64px;
+        width: 48px;
+        height: 48px;
         border: 1.5px solid #111;
         display: flex;
         align-items: center;
         justify-content: center;
         font-weight: 700;
-        font-size: 22pt;
+        font-size: 18pt;
       }
       .rc-title-block {
         text-align: center;
-        margin: 10px 0 8px;
+        margin: 6px 0 5px;
       }
       .rc-title-en {
         margin: 0;
-        font-size: 13pt;
+        font-size: 11pt;
         font-weight: 700;
         letter-spacing: 0.08em;
         text-transform: uppercase;
       }
       .rc-title-fr {
         margin: 2px 0 0;
-        font-size: 9.5pt;
+        font-size: 8pt;
         font-style: italic;
       }
       .rc-period {
@@ -94,9 +94,9 @@ export function ReportCardStyles() {
       .rc-student-row {
         display: grid;
         grid-template-columns: 1fr 1fr;
-        gap: 16px;
-        margin: 8px 0 10px;
-        font-size: 10pt;
+        gap: 10px;
+        margin: 5px 0 6px;
+        font-size: 8.5pt;
       }
       .rc-student-col p {
         margin: 0 0 3px;
@@ -125,7 +125,7 @@ export function ReportCardStyles() {
       .rc-results th,
       .rc-results td {
         border: 1px solid #222;
-        padding: 3px 4px;
+        padding: 2px 3px;
         vertical-align: middle;
       }
       .rc-results thead th {
@@ -162,7 +162,7 @@ export function ReportCardStyles() {
       .rc-subject-name {
         display: block;
         font-weight: 700;
-        font-size: 9pt;
+        font-size: 8pt;
         overflow-wrap: anywhere;
       }
       .rc-teacher-name {
@@ -181,9 +181,9 @@ export function ReportCardStyles() {
       .rc-mk-row {
         text-align: center;
         font-variant-numeric: tabular-nums;
-        font-size: 9pt;
-        padding: 2px 3px;
-        line-height: 1.2;
+        font-size: 8pt;
+        padding: 1px 2px;
+        line-height: 1.1;
       }
       .rc-mk-row + .rc-mk-row {
         border-top: 1px solid #222;
@@ -222,16 +222,16 @@ export function ReportCardStyles() {
         display: flex;
         flex-wrap: wrap;
         gap: 8px 22px;
-        margin-top: 12px;
-        padding: 10px 12px;
+        margin-top: 6px;
+        padding: 5px 7px;
         border: 1.5px solid #222;
-        font-size: 11pt;
+        font-size: 8.5pt;
         font-weight: 700;
       }
       .rc-compact-summary span { font-weight: 700; }
       .rc-compact-summary strong { font-weight: 800; }
       .rc-principal-sign {
-        margin-top: 18px;
+        margin-top: 8px;
         text-align: center;
       }
       .rc-sign-label {
@@ -245,8 +245,8 @@ export function ReportCardStyles() {
         font-size: 9pt;
       }
       .rc-sign-area {
-        margin: 8px auto 0;
-        min-height: 64px;
+        margin: 4px auto 0;
+        min-height: 38px;
         max-width: 280px;
         border: 1px dashed #666;
         display: flex;
@@ -259,29 +259,24 @@ export function ReportCardStyles() {
         justify-content: center;
       }
       .rc-sign-img {
-        max-height: 48px;
+        max-height: 32px;
         max-width: 120px;
         object-fit: contain;
       }
       .rc-stamp-img {
-        max-height: 56px;
+        max-height: 38px;
         max-width: 56px;
         object-fit: contain;
       }
-      .rc-stamp-placeholder {
-        font-size: 8pt;
-        color: #888;
-        text-transform: uppercase;
-      }
       .rc-sign-line,
       .rc-sign-date {
-        margin: 8px 0 0;
-        font-size: 9pt;
+        margin: 4px 0 0;
+        font-size: 8pt;
       }
       .rc-footer-bar {
-        margin-top: 16px;
+        margin-top: 7px;
         border-top: 1px solid #222;
-        padding-top: 8px;
+        padding-top: 4px;
         display: flex;
         align-items: flex-end;
         justify-content: space-between;
@@ -315,13 +310,13 @@ export function ReportCardStyles() {
         flex-shrink: 0;
       }
       .rc-footer-qr img {
-        width: 72px;
-        height: 72px;
+        width: 48px;
+        height: 48px;
         display: block;
       }
       .rc-qr-placeholder {
-        width: 72px;
-        height: 72px;
+        width: 48px;
+        height: 48px;
         border: 1px dashed #888;
         display: flex;
         align-items: center;
@@ -337,8 +332,10 @@ export function ReportCardStyles() {
 
       @page {
         size: A4 portrait;
-        margin: 10mm;
+        margin: 7mm;
       }
+      .rc-print-page { break-after: page; page-break-after: always; }
+      .rc-print-page:last-child { break-after: auto; page-break-after: auto; }
       @media print {
         html,
         body,
@@ -346,6 +343,12 @@ export function ReportCardStyles() {
           background: white !important;
           height: auto !important;
           overflow: visible !important;
+        }
+        .rc-doc {
+          font-size: 8pt !important;
+          line-height: 1.08 !important;
+          break-inside: avoid;
+          page-break-inside: avoid;
         }
         .rc-preview {
           max-width: none !important;
@@ -357,7 +360,9 @@ export function ReportCardStyles() {
         }
         .rc-gov-header,
         .rc-principal-sign,
-        .rc-footer-bar {
+        .rc-footer-bar,
+        .rc-compact-summary,
+        .rc-results tr {
           break-inside: avoid;
         }
       }
