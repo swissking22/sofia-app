@@ -50,7 +50,7 @@ export default function ReportCardsPrintPage() {
         setLoading(false);
         return;
       }
-      const results = [];
+      const results: Awaited<ReturnType<typeof fetchReportCard>>[] = [];
       for (let offset = 0; offset < generated.length; offset += 20) {
         const batch = await Promise.all(
           generated.slice(offset, offset + 20).map((card) => fetchReportCard(card.id)),
