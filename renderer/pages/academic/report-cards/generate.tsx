@@ -162,12 +162,20 @@ export default function ReportCardsGeneratePage() {
               {generating ? "Generating…" : "Generate report cards"}
             </button>
             {generated != null && generated > 0 ? (
-              <Link
-                href={`/academic/report-cards?${listQuery}`}
-                className="rounded-xl border border-slate-200 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700"
-              >
-                View report cards
-              </Link>
+              <>
+                <Link
+                  href={`/academic/report-cards/print?${listQuery}`}
+                  className="rounded-xl bg-(--sofia-primary) px-5 py-2.5 text-sm font-semibold text-white"
+                >
+                  Print all report cards
+                </Link>
+                <Link
+                  href={`/academic/report-cards?${listQuery}`}
+                  className="rounded-xl border border-slate-200 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700"
+                >
+                  View report cards
+                </Link>
+              </>
             ) : null}
           </div>
         </>
