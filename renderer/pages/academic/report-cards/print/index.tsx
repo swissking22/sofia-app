@@ -42,7 +42,7 @@ export default function ReportCardsPrintPage() {
         return;
       }
       const generated = list.data.filter(
-        (card) => card.status === "generated",
+        (card) => card.status === "generated" && (!termId || card.term_id === termId),
       );
       if (!generated.length) {
         setCards([]);
