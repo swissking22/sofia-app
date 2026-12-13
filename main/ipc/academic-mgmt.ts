@@ -47,6 +47,7 @@ import {
 } from '../services/results/sequence-results.service'
 import {
   loadSequenceMarks,
+  mergeDuplicateSequenceSheets,
   missingSequenceSubjects,
   saveSequenceMarks,
   sequenceSheetTemplate,
