@@ -2414,7 +2414,9 @@ export function registerAcademicMgmtIpc(repos: Repositories): void {
       const summaries = [...summariesByStudent.values()]
       const subjectRowsByStudentSubject = new Map<string, ReturnType<typeof repos.results.findSubjectRows>[number]>()
       for (const row of repos.results.findSubjectRows(run.id)) {
-        const key = `${row.student_id}:${row.subject_id}`
+        const subjectName = repos.subjects.findById(row.subject_id)?.name ?? row.subject_id
+        const normalizedName = subjectName.trim().toLocaleLowerCase().replace(/\\s+/g, ' ')
+        const key = `${row.student_id}:${normalizedName}`
         const current = subjectRowsByStudentSubject.get(key)
         if (!current || row.created_at > current.created_at) {
           subjectRowsByStudentSubject.set(key, row)
@@ -2433,10 +2435,23 @@ export function registerAcademicMgmtIpc(repos: Repositories): void {
       const classStats = computeClassStats(summaries.map((s) => s.average))
       const grading_scale = gradingScaleLegend(gradingBands)
 
+      const subjectNameById = new Map<string, string>()
+      for (const row of subjectRows) {
+        if (!subjectNameById.has(row.subject_id)) {
+          subjectNameById.set(
+            row.subject_id,
+            (repos.subjects.findById(row.subject_id)?.name ?? row.subject_id)
+              .trim()
+              .toLocaleLowerCase()
+              .replace(/\\s+/g, ' ')
+          )
+        }
+      }
       const subjectPositionMap = rankSubjectPositions(
         subjectRows.map((r) => ({
           student_id: r.student_id,
-          subject_id: r.subject_id,
+          // Subjects with duplicate records but the same displayed name are one subject.
+          subject_id: subjectNameById.get(r.subject_id) ?? r.subject_id,
           mark: r.subject_mark ?? r.total ?? null,
         }))
       )
@@ -2530,7 +2545,7 @@ export function registerAcademicMgmtIpc(repos: Repositories): void {
               gce_grade: gceGradeForMark20(mark),
               subject_position:
                 subjectPositionMap.get(
-                  `${summary.student_id}:${r.subject_id}`
+                  `${summary.student_id}:${(repos.subjects.findById(r.subject_id)?.name ?? r.subject_id).trim().toLocaleLowerCase().replace(/\\s+/g, ' ')}`
                 ) ?? null,
               remark: competenceRemarkForMark(mark),
             }
