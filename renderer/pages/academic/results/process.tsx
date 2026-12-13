@@ -54,7 +54,7 @@ export default function ResultsProcessPage() {
     })();
   }, [router.query.class_id, router.query.term_id]);
 
-  async function runComputation() {
+  async function runComputation(newRun = false) {
     if (!classId) {
       setError("Select a class first.");
       return;
@@ -68,6 +68,7 @@ export default function ResultsProcessPage() {
       const res = await processResults({
         class_id: classId,
         term_id: termId || null,
+        new_run: newRun,
       });
       if (!res.ok) {
         setError(res.error);
@@ -75,7 +76,7 @@ export default function ResultsProcessPage() {
       }
       setResult(res.data);
       setSuccess(
-        `Term results computed for ${res.data.students} student(s) across ${res.data.subjects} subject(s).`,
+        `${newRun ? 'New result run created' : 'Term results updated'} for ${res.data.students} student(s) across ${res.data.subjects} subject(s). Previous runs are retained.`,
       );
     } finally {
       setProcessing(false);
@@ -251,6 +252,16 @@ export default function ResultsProcessPage() {
               className="cursor-pointer rounded-xl bg-(--sofia-primary) px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-60"
             >
               {processing ? "Running…" : "Process this class"}
+            </button>
+            <button
+              type="button"
+              disabled={processing || !classId}
+              onClick={() => {
+                if (confirm('Create a NEW result run for this class and term? The previous run will be preserved as history and will not be modified.')) void runComputation(true);
+              }}
+              className="cursor-pointer rounded-xl border border-amber-200 bg-amber-50 px-5 py-2.5 text-sm font-semibold text-amber-800 disabled:opacity-60"
+            >
+              {processing ? 'Running…' : 'Start new result run'}
             </button>
             <button
               type="button"
