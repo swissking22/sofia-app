@@ -2403,8 +2403,24 @@ export function registerAcademicMgmtIpc(repos: Repositories): void {
           : null
       const termName =
         year?.terms.find((t) => t.id === input.term_id)?.name ?? null
-      const summaries = repos.results.findSummaries(run.id)
-      const subjectRows = repos.results.findSubjectRows(run.id)
+      // Clean up legacy duplicate rows from earlier result calculations.
+      const summariesByStudent = new Map<string, ReturnType<typeof repos.results.findSummaries>[number]>()
+      for (const row of repos.results.findSummaries(run.id)) {
+        const current = summariesByStudent.get(row.student_id)
+        if (!current || row.created_at > current.created_at) {
+          summariesByStudent.set(row.student_id, row)
+        }
+      }
+      const summaries = [...summariesByStudent.values()]
+      const subjectRowsByStudentSubject = new Map<string, ReturnType<typeof repos.results.findSubjectRows>[number]>()
+      for (const row of repos.results.findSubjectRows(run.id)) {
+        const key = `${row.student_id}:${row.subject_id}`
+        const current = subjectRowsByStudentSubject.get(key)
+        if (!current || row.created_at > current.created_at) {
+          subjectRowsByStudentSubject.set(key, row)
+        }
+      }
+      const subjectRows = [...subjectRowsByStudentSubject.values()]
       const template = repos.documentTemplates.findByKey(schoolId, 'report_card')
       const templateSnap = defaultReportCardTemplate(
         parseReportCardTemplateOverrides(template?.body_text)
@@ -2528,7 +2544,12 @@ export function registerAcademicMgmtIpc(repos: Repositories): void {
           yearName: year?.name ?? null,
           termName,
           average: summary.average,
-          position: summary.position,
+          position:
+            summary.position != null &&
+            summary.position >= 1 &&
+            summary.position <= classStats.class_size
+              ? summary.position
+              : null,
           classSize: classStats.class_size,
           status,
         })
@@ -2573,7 +2594,12 @@ export function registerAcademicMgmtIpc(repos: Repositories): void {
             average: summary.average,
             grade: summary.grade,
             gce_grade: gceGradeForMark20(summary.average),
-            position: summary.position,
+            position:
+              summary.position != null &&
+              summary.position >= 1 &&
+              summary.position <= classStats.class_size
+                ? summary.position
+                : null,
             class_size: classStats.class_size,
             class_average: classStats.class_average,
             highest_average: classStats.highest_average,
