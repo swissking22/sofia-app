@@ -1,6 +1,47 @@
 import { createHash } from 'node:crypto'
 import type { Repositories } from '../../db/repositories'
-import type { CaAssessment, Subject } from '../../db/types'
+import type { CaAssessment, CaScore, Subject } from '../../db/types'
+
+/**
+ * Collapse duplicate persisted sheets for the same named sequence and subject.
+ * Keep the earliest sheet as the metadata source, but retain each student's
+ * most recently updated score across every matching sheet.
+ */
+export function mergeDuplicateSequenceSheets<T extends CaAssessment & { scores: CaScore[] }>(
+  sheets: T[]
+): T[] {
+  const groups = new Map<string, T[]>()
+  for (const sheet of sheets) {
+    const key = JSON.stringify([
+      sheet.subject_id,
+      sheet.name.trim().toLowerCase().replace(/\\s+/g, ' '),
+    ])
+    const group = groups.get(key) ?? []
+    group.push(sheet)
+    groups.set(key, group)
+  }
+
+  return [...groups.values()].map((group) => {
+    const ordered = group.slice().sort((a, b) =>
+      a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id)
+    )
+    const latestByStudent = new Map<string, CaScore>()
+    for (const sheet of group) {
+      for (const score of sheet.scores) {
+        const previous = latestByStudent.get(score.student_id)
+        const scoreTime = Date.parse(score.updated_at ?? score.created_at ?? '') || 0
+        const previousTime = previous
+          ? Date.parse(previous.updated_at ?? previous.created_at ?? '') || 0
+          : -1
+        if (!previous || scoreTime > previousTime ||
+          (scoreTime === previousTime && score.id.localeCompare(previous.id) > 0)) {
+          latestByStudent.set(score.student_id, score)
+        }
+      }
+    }
+    return { ...ordered[0], scores: [...latestByStudent.values()] }
+  })
+}
 
 export type SequenceMarksTarget = {
   name: string
@@ -58,7 +99,10 @@ function resolveTarget(repos: Repositories, schoolId: string, target: SequenceMa
     .filter((sheet) => sheet.class_id === class_id)
   if (!sheets.length) throw new Error('This class is not part of the sequence.')
 
-  const assessment = sheets.find((sheet) => sheet.subject_id === subject_id)
+  const subjectSheets = sheets.filter((sheet) => sheet.subject_id === subject_id)
+  const assessment = mergeDuplicateSequenceSheets(
+    subjectSheets.map((sheet) => ({ ...sheet, scores: repos.ca.findScores(sheet.id) }))
+  )[0] ?? undefined
   const readOnly = sequenceClassIsReadOnly(repos, class_id, term_id)
   const assigned = repos.subjects.findByClassId(class_id).find((subject) => subject.id === subject_id)
   if (!assigned) throw new Error('This subject is not assigned to the selected class.')
@@ -87,7 +131,7 @@ export function sequenceTeacherName(repos: Repositories, classId: string, subjec
 export function loadSequenceMarks(repos: Repositories, schoolId: string, target: SequenceMarksTarget) {
   const { assessment, template, assigned, readOnly } = resolveTarget(repos, schoolId, target)
   const byStudent = new Map(
-    (assessment ? repos.ca.findScores(assessment.id) : []).map((row) => [row.student_id, row.score])
+    (assessment?.scores ?? []).map((row) => [row.student_id, row.score])
   )
   return {
     read_only: readOnly,
