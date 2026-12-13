@@ -1648,23 +1648,52 @@ export function registerAcademicMgmtIpc(repos: Repositories): void {
         }
       }
 
-      const summaries = repos.results.findSummaries(run.id).map((s) => {
-        const student = repos.students.findById(s.student_id)
-        return {
-          student_id: s.student_id,
-          student_name: student?.name ?? '—',
-          student_code: student?.student_code ?? null,
-          average: s.average,
-          total: s.total,
-          grade: s.grade,
-          position: s.position,
-          remark: s.remark,
-          total_coefficients: s.total_coefficients ?? null,
-          total_weighted_marks: s.total_weighted_marks ?? null,
-          passed_subjects: s.passed_subjects ?? null,
-          status: s.status ?? (s.average >= passMark ? 'PASSED' : 'FAILED'),
+      // Older database versions or sync conflicts can leave more than one
+      // summary row for the same student in a result run. The overview must
+      // always show one row per student; retain the most recently updated row.
+      const summaryRows = repos.results
+        . findSummaries(run.id)
+        .slice()
+        .sort((a, b) => {
+          const aDate = Date.parse(a.updated_at ?? a.created_at ?? '') || 0
+          const bDate = Date.parse(b.updated_at ?? b.created_at ?? '') || 0
+          return bDate - aDate
+        })
+      const latestSummaryByStudent = new Map<
+        string,
+        (typeof summaryRows)[number]
+      >()
+      for (const row of summaryRows) {
+        if (!latestSummaryByStudent.has(row.student_id)) {
+          latestSummaryByStudent.set(row.student_id, row)
         }
-      })
+      }
+      const summaries = Array.from(latestSummaryByStudent.values())
+        .sort((a, b) => {
+          if (a.position == null && b.position != null) return 1
+          if (a.position != null && b.position == null) return -1
+          if (a.position != null && b.position != null && a.position !== b.position) {
+            return a.position - b.position
+          }
+          return b.average - a.average
+        })
+        .map((s) => {
+          const student = repos.students.findById(s.student_id)
+          return {
+            student_id: s.student_id,
+            student_name: student?.name ?? '—',
+            student_code: student?.student_code ?? null,
+            average: s.average,
+            total: s.total,
+            grade: s.grade,
+            position: s.position,
+            remark: s.remark,
+            total_coefficients: s.total_coefficients ?? null,
+            total_weighted_marks: s.total_weighted_marks ?? null,
+            passed_subjects: s.passed_subjects ?? null,
+            status: s.status ?? (s.average >= passMark ? 'PASSED' : 'FAILED'),
+          }
+        })
 
       const subjectRows = repos.results.findSubjectRows(run.id).map((r) => {
         let seqScores: unknown[] = []
