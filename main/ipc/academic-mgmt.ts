@@ -1652,7 +1652,7 @@ export function registerAcademicMgmtIpc(repos: Repositories): void {
       // summary row for the same student in a result run. The overview must
       // always show one row per student; retain the most recently updated row.
       const summaryRows = repos.results
-        . findSummaries(run.id)
+        .findSummaries(run.id)
         .slice()
         .sort((a, b) => {
           const aDate = Date.parse(a.updated_at ?? a.created_at ?? '') || 0
