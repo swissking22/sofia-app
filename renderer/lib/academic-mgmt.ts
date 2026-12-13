@@ -616,6 +616,7 @@ export async function fetchResults(input: {
 export async function processResults(input: {
   class_id: string
   term_id?: string | null
+  new_run?: boolean
 }) {
   return (await window.ipc.invoke(
     'results:process',
