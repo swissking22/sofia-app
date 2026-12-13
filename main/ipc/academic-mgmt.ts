@@ -1740,7 +1740,7 @@ export function registerAcademicMgmtIpc(repos: Repositories): void {
     'results:process',
     (
       _e,
-      input: { class_id: string; term_id?: string | null }
+      input: { class_id: string; term_id?: string | null; new_run?: boolean }
     ): Result<{
       run_id: string
       students: number
@@ -1803,6 +1803,7 @@ export function registerAcademicMgmtIpc(repos: Repositories): void {
         classId: input.class_id,
         termId: input.term_id ?? null,
         actorUserId: session?.userId ?? null,
+        newRun: input.new_run === true,
       })
       if (!res.ok) return { ok: false, error: res.error }
       return {
