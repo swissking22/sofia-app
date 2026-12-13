@@ -37,6 +37,10 @@ export function processClassTermResults(
     actorUserId?: string | null
     /** When true, skip classes that are locked instead of erroring (bulk). */
     skipLocked?: boolean
+    /** Create a new immutable run instead of replacing the latest run. */
+    newRun?: boolean
+    /** Skip approved/published runs during bulk processing. */
+    skipFinalized?: boolean
   }
 ): { ok: true; data: ProcessClassTermOk } | { ok: false; error: string; class_name?: string } {
   const year = repos.academicYears.getSetupDto(input.schoolId)
@@ -62,8 +66,8 @@ export function processClassTermResults(
     }
   }
 
-  let run = repos.results.findByClassTerm(input.classId, input.termId ?? null)
-  if (run?.status === 'locked') {
+  const existingRun = repos.results.findByClassTerm(input.classId, input.termId ?? null)
+  if (existingRun?.status === 'locked' && !input.newRun) {
     if (input.skipLocked) {
       return {
         ok: false,
@@ -78,7 +82,16 @@ export function processClassTermResults(
     }
   }
 
-  if (!run) {
+  if (existingRun && ['approved', 'published'].includes(existingRun.status) && !input.newRun) {
+    return {
+      ok: false,
+      error: 'Results are approved or published and cannot be replaced. Start a new result run to preserve this version.',
+      class_name: className,
+    }
+  }
+
+  let run = existingRun
+  if (!run || input.newRun) {
     run = repos.results.createRun({
       school_id: input.schoolId,
       class_id: input.classId,
@@ -338,6 +351,7 @@ export function processAllClassesTermResults(
       termId: input.termId,
       actorUserId: input.actorUserId,
       skipLocked: true,
+      skipFinalized: true,
     })
     if (res.ok) {
       succeeded += 1
@@ -348,7 +362,7 @@ export function processAllClassesTermResults(
         class_name: res.class_name ?? klass.name,
         error: res.error,
       }
-      if (res.error.includes('locked')) skipped += 1
+      if (res.error.includes('locked') || res.error.includes('approved or published')) skipped += 1
       else failed += 1
       results.push(row)
     }
