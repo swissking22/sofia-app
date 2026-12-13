@@ -44,6 +44,19 @@ describe('Official report card domain', () => {
     expect(ranks.get('a:math')).toBe(1)
     expect(ranks.get('c:math')).toBe(1)
     expect(ranks.get('b:math')).toBe(3)
+
+    // Legacy duplicate result rows must not push a student's subject rank
+    // beyond the actual number of students.
+    const withDuplicates = rankSubjectPositions([
+      { student_id: 'a', subject_id: 'math', mark: 18 },
+      { student_id: 'a', subject_id: 'math', mark: 18 },
+      { student_id: 'b', subject_id: 'math', mark: 12 },
+      { student_id: 'b', subject_id: 'math', mark: 12 },
+      { student_id: 'c', subject_id: 'math', mark: 18 },
+    ])
+    expect(withDuplicates.get('a:math')).toBe(1)
+    expect(withDuplicates.get('c:math')).toBe(1)
+    expect(withDuplicates.get('b:math')).toBe(3)
   })
 
   it('builds QR verification text with key result fields', () => {
