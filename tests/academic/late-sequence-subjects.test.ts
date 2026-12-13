@@ -200,7 +200,7 @@ describe('desktop marks entry when sequence subjects change', () => {
     })
     repos.ca.upsertScore({ assessment_id: duplicate.id, student_id: 'student-1', score: 24 })
     db.prepare('UPDATE ca_scores SET updated_at = ? WHERE assessment_id = ? AND student_id = ?')
-      .run('2026-09-23T10:00:00Z', duplicate.id, 'student-1')
+      .run('2099-01-01T10:00:00Z', duplicate.id, 'student-1')
 
     expect(call('ca:get-sequence-scores', { ...sequence, class_id: 'form-1', subject_id: 'maths' }))
       .toMatchObject({
