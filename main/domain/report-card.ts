@@ -336,9 +336,20 @@ export function rankSubjectPositions(
     mark: number | null
   }>
 ): Map<string, number> {
-  const bySubject = new Map<string, Array<{ student_id: string; mark: number }>>()
+  // Collapse legacy duplicate rows before ranking: one student can occupy
+  // only one place for a given subject.
+  const uniqueRows = new Map<string, { student_id: string; subject_id: string; mark: number }>()
   for (const row of rows) {
-    if (row.mark == null || Number.isNaN(row.mark)) continue
+    if (row.mark == null || !Number.isFinite(row.mark)) continue
+    const key = `${row.student_id}:${row.subject_id}`
+    const previous = uniqueRows.get(key)
+    if (!previous || row.mark > previous.mark) {
+      uniqueRows.set(key, { ...row, mark: row.mark })
+    }
+  }
+
+  const bySubject = new Map<string, Array<{ student_id: string; mark: number }>>()
+  for (const row of uniqueRows.values()) {
     const list = bySubject.get(row.subject_id) ?? []
     list.push({ student_id: row.student_id, mark: row.mark })
     bySubject.set(row.subject_id, list)
