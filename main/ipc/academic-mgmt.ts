@@ -2415,7 +2415,7 @@ export function registerAcademicMgmtIpc(repos: Repositories): void {
       const subjectRowsByStudentSubject = new Map<string, ReturnType<typeof repos.results.findSubjectRows>[number]>()
       for (const row of repos.results.findSubjectRows(run.id)) {
         const subjectName = repos.subjects.findById(row.subject_id)?.name ?? row.subject_id
-        const normalizedName = subjectName.trim().toLocaleLowerCase().replace(/\\s+/g, ' ')
+        const normalizedName = subjectName.trim().toLocaleLowerCase().replace(/\s+/g, ' ')
         const key = `${row.student_id}:${normalizedName}`
         const current = subjectRowsByStudentSubject.get(key)
         if (!current || row.created_at > current.created_at) {
@@ -2443,7 +2443,7 @@ export function registerAcademicMgmtIpc(repos: Repositories): void {
             (repos.subjects.findById(row.subject_id)?.name ?? row.subject_id)
               .trim()
               .toLocaleLowerCase()
-              .replace(/\\s+/g, ' ')
+              .replace(/\s+/g, ' ')
           )
         }
       }
@@ -2545,7 +2545,7 @@ export function registerAcademicMgmtIpc(repos: Repositories): void {
               gce_grade: gceGradeForMark20(mark),
               subject_position:
                 subjectPositionMap.get(
-                  `${summary.student_id}:${(repos.subjects.findById(r.subject_id)?.name ?? r.subject_id).trim().toLocaleLowerCase().replace(/\\s+/g, ' ')}`
+                  `${summary.student_id}:${(repos.subjects.findById(r.subject_id)?.name ?? r.subject_id).trim().toLocaleLowerCase().replace(/\s+/g, ' ')}`
                 ) ?? null,
               remark: competenceRemarkForMark(mark),
             }
