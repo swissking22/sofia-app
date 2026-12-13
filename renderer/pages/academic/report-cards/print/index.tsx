@@ -68,17 +68,18 @@ export default function ReportCardsPrintPage() {
         setLoading(false);
         return;
       }
-      const loaded = results.flatMap((result, index) =>
-        result.ok && result.data.payload
-          ? [
-              {
-                id: generated[index].id,
-                payload: normalizeReportCardPayload(result.data.payload),
-                generatedAt: result.data.generated_at,
-              },
-            ]
-          : [],
-      );
+      const loaded = results.flatMap((result, index) => {
+        if (!result.ok || !result.data.payload) return [];
+        const payload = normalizeReportCardPayload(result.data.payload);
+        if (!payload) return [];
+        return [
+          {
+            id: generated[index].id,
+            payload,
+            generatedAt: result.data.generated_at,
+          },
+        ];
+      });
       if (loaded.length !== generated.length) {
         setError(
           "One or more report cards could not be loaded. Please return to the list and try again.",
