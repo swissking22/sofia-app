@@ -82,7 +82,6 @@ const SYNC_PRIORITY_CASE = `
     WHEN 'result_runs' THEN 11
     WHEN 'result_subject_rows' THEN 11
     WHEN 'result_student_summaries' THEN 11
-    WHEN 'report_cards' THEN 11
     WHEN 'teaching_syllabi' THEN 11
     WHEN 'syllabus_topics' THEN 11
     WHEN 'teaching_logs' THEN 11
