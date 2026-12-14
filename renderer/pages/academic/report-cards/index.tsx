@@ -386,7 +386,7 @@ export default function ReportCardsIndexPage() {
             </div>
             <h2 id="delete-report-cards-title" className="text-lg font-bold text-slate-900">Delete generated report cards?</h2>
             <p id="delete-report-cards-description" className="mt-2 text-sm leading-6 text-slate-600">
-              You are about to permanently delete {deleteTarget.label}. This removes only the generated report-card snapshots. Student marks, processed results, and other academic records will not be affected. You can regenerate these report cards later.
+              You are about to remove {deleteTarget.label} from the generated report-card list. Only these report-card snapshots will be marked as deleted. Student marks, processed results, and other academic records will not be affected. You can generate the report cards again later.
             </p>
             <div className="mt-6 flex justify-end gap-2">
               <button
@@ -404,7 +404,7 @@ export default function ReportCardsIndexPage() {
                 className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 <Icon icon={Delete02Icon} size={16} />
-                {deleting ? "Deleting…" : "Delete permanently"}
+                {deleting ? "Deleting…" : "Delete report cards"}
               </button>
             </div>
           </section>
