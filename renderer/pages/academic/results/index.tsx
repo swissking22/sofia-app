@@ -522,7 +522,8 @@ export default function ResultsIndexPage() {
     setError("");
     setAllClassPrintData([]);
     setPrintMode("current");
-    await loadOfficialPrintSchool();
+    const school = await loadOfficialPrintSchool();
+    if (!school) return;
     setPrintPending(true);
   }
 
@@ -575,6 +576,19 @@ export default function ResultsIndexPage() {
     window.print();
     return () => window.removeEventListener("afterprint", cleanup);
   }, [printPending, printMode, allClassPrintData]);
+
+  const currentPassMark = calcProfile?.pass_mark ?? 10;
+  const currentPassedCount = summaries.filter((student) =>
+    (student.status || "").toUpperCase() === "PASSED" ||
+    (!student.status && student.average >= currentPassMark),
+  ).length;
+  const currentFailedCount = summaries.length - currentPassedCount;
+  const currentPassedPercent = summaries.length
+    ? (currentPassedCount / summaries.length) * 100
+    : 0;
+  const currentFailedPercent = summaries.length
+    ? (currentFailedCount / summaries.length) * 100
+    : 0;
 
   const selectedClassObj = meta?.classes.find((c) => c.id === classId);
   const selectedTermObj = meta?.terms.find((t) => t.id === termId);
@@ -1303,7 +1317,7 @@ export default function ResultsIndexPage() {
       {(viewMode === "class_overview" && summaries.length > 0) || allClassPrintData.length > 0 ? (
         <section id="term-results-print" aria-hidden="true">
           {printMode === "all" && allClassPrintData.length > 0 ? (
-            allClassPrintData.map((classData, classIndex) => {
+            allClassPrintData.map((classData) => {
               const passed = classData.summaries.filter((student) =>
                 (student.status || "").toUpperCase() === "PASSED" ||
                 (!student.status && student.average >= classData.pass_mark),
@@ -1386,10 +1400,10 @@ export default function ResultsIndexPage() {
                 <p>Class Average: {formatScore(classSummary?.class_average)}/20</p>
               </header>
               <div className="term-print-pass-summary">
-                <span>Number passed: <strong>{summaries.filter((student) => (student.status || "").toUpperCase() === "PASSED" || (!student.status && student.average >= (calcProfile?.pass_mark ?? 10))).length}</strong></span>
-                <span>Number failed: <strong>{summaries.filter((student) => (student.status || "").toUpperCase() === "FAILED" || (!student.status && student.average < (calcProfile?.pass_mark ?? 10))).length}</strong></span>
-                <span>Percentage passed: <strong>{summaries.length ? (summaries.filter((student) => (student.status || "").toUpperCase() === "PASSED" || (!student.status && student.average >= (calcProfile?.pass_mark ?? 10))).length / summaries.length * 100).toFixed(1) : "0.0"}%</strong></span>
-                <span>Percentage failed: <strong>{summaries.length ? (summaries.filter((student) => (student.status || "").toUpperCase() === "FAILED" || (!student.status && student.average < (calcProfile?.pass_mark ?? 10))).length / summaries.length * 100).toFixed(1) : "0.0"}%</strong></span>
+                <span>Number passed: <strong>{currentPassedCount}</strong></span>
+                <span>Number failed: <strong>{currentFailedCount}</strong></span>
+                <span>Percentage passed: <strong>{currentPassedPercent.toFixed(1)}%</strong></span>
+                <span>Percentage failed: <strong>{currentFailedPercent.toFixed(1)}%</strong></span>
               </div>
               <table className="term-print-table">
                 <thead><tr><th>Pos.</th><th>Student Name</th><th>Student ID</th><th>Total Weighted</th><th>Total Coeff.</th><th>Average /20</th><th>Grade</th><th>Status</th></tr></thead>
