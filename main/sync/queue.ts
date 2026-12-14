@@ -420,41 +420,61 @@ export async function enqueueOrphanedPendingRows(
     const whereDeleted = cols.has('deleted_at')
       ? `AND deleted_at IS NULL`
       : ''
-    let rows: Array<Record<string, unknown>> = []
-    try {
-      rows = db
-        .prepare(
-          `SELECT * FROM ${table}
-           WHERE sync_status = 'pending' ${whereDeleted}
-           LIMIT ?`
-        )
-        .all(limit - enqueued) as Array<Record<string, unknown>>
-    } catch {
-      if (yieldEveryTable) await yieldToMain()
-      continue
-    }
-
+    // Read a small page at a time. The former .all(limit - enqueued) loaded
+    // up to 5,000 complete domain rows (including large JSON/text fields) into
+    // memory for each table before yielding. On a large school database this
+    // could spike the Electron main-process heap before the first upload.
+    const pageSize = 50
+    let lastId: string | null = null
     let rowsSinceYield = 0
-    for (const row of rows) {
-      if (enqueued >= limit) break
-      const recordId = String(row.id || '')
-      if (!recordId) continue
-      if (pendingExists.get(table, recordId)) continue
-      // Already pushed successfully — fix domain flag instead of re-queueing.
-      if (alreadySynced.get(table, recordId)) {
-        markDomainRowSynced(db, table, recordId)
-        continue
+
+    while (enqueued < limit) {
+      let rows: Array<Record<string, unknown>>
+      try {
+        const sql =
+          lastId == null
+            ? `SELECT * FROM ${table}
+               WHERE sync_status = 'pending' ${whereDeleted}
+               ORDER BY id ASC LIMIT ?`
+            : `SELECT * FROM ${table}
+               WHERE sync_status = 'pending' ${whereDeleted}
+                 AND id > ?
+               ORDER BY id ASC LIMIT ?`
+        rows = (lastId == null
+          ? db.prepare(sql).all(pageSize)
+          : db.prepare(sql).all(lastId, pageSize)) as Array<
+          Record<string, unknown>
+        >
+      } catch {
+        // If this table cannot be scanned, continue with the remaining tables.
+        break
       }
-      // Permissions have no school_id column locally; cloud mobile RBAC stores
-      // them per tenant — push attaches school_id in pushPendingSync.
-      enqueueSync(db, table, recordId, 'INSERT', row)
-      enqueued += 1
-      rowsSinceYield += 1
-      // Large single-table pending scans can freeze the UI without mid-loop yields.
-      if (yieldEveryTable && rowsSinceYield >= 50) {
-        rowsSinceYield = 0
-        await yieldToMain()
+
+      if (rows.length === 0) break
+
+      for (const row of rows) {
+        const recordId = String(row.id || '')
+        if (!recordId) continue
+        lastId = recordId
+        if (pendingExists.get(table, recordId)) continue
+
+        // Already pushed successfully — fix domain flag instead of re-queueing.
+        if (alreadySynced.get(table, recordId)) {
+          markDomainRowSynced(db, table, recordId)
+          continue
+        }
+
+        // Permissions have no school_id column locally; cloud mobile RBAC stores
+        // them per tenant — push attaches school_id in pushPendingSync.
+        enqueueSync(db, table, recordId, 'INSERT', row)
+        enqueued += 1
+        rowsSinceYield += 1
+        if (enqueued >= limit) break
       }
+
+      // Yield after each bounded page, even if most rows were already queued.
+      if (yieldEveryTable) await yieldToMain()
+      if (rows.length < pageSize) break
     }
 
     if (yieldEveryTable) await yieldToMain()
