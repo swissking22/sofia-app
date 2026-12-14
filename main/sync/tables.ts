@@ -80,7 +80,8 @@ export const GENERIC_SYNC_TABLES = [
   'result_runs',
   'result_subject_rows',
   'result_student_summaries',
-  'report_cards',
+  // Generated report cards are local presentation snapshots; PDFs are printed locally.
+  // Keep report_cards out of desktop multi-desk sync to avoid large redundant payloads.
   // Step 7 — documents & ID cards (paths/metadata only; binary assets stay local)
   'document_templates',
   'document_number_sequences',
@@ -506,11 +507,6 @@ export const GENERIC_TABLE_COLUMNS: Record<GenericSyncTable, readonly string[]> 
     'id', 'result_run_id', 'student_id', 'average', 'total', 'grade', 'position', 'remark',
     'promotion_outcome', 'gpa', 'failed_subjects', 'total_coefficients',
     'total_weighted_marks', 'passed_subjects', 'status',
-    'created_at', 'updated_at', 'deleted_at', 'version',
-  ],
-  report_cards: [
-    'id', 'school_id', 'student_id', 'class_id', 'term_id', 'academic_year_id',
-    'result_run_id', 'status', 'generated_at', 'payload',
     'created_at', 'updated_at', 'deleted_at', 'version',
   ],
   document_templates: [
