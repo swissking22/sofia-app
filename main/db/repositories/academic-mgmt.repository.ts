@@ -1206,6 +1206,17 @@ export class ReportCardRepository extends BaseRepository<ReportCard> {
       .all(schoolId) as ReportCard[]
   }
 
+  /** Permanently remove generated snapshots only; academic source records are untouched. */
+  deleteByIds(schoolId: string, ids: string[]): number {
+    const uniqueIds = [...new Set(ids.filter((id) => typeof id === 'string' && id.trim()))]
+    if (uniqueIds.length === 0) return 0
+    const placeholders = uniqueIds.map(() => '?').join(', ')
+    const result = this.db
+      .prepare(`DELETE FROM report_cards WHERE school_id = ? AND id IN (${placeholders})`)
+      .run(schoolId, ...uniqueIds)
+    return result.changes
+  }
+
   upsertCard(input: {
     school_id: string
     student_id: string
