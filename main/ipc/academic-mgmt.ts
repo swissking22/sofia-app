@@ -47,6 +47,7 @@ import {
 } from '../services/results/sequence-results.service'
 import {
   loadSequenceMarks,
+  mergeDuplicateSequenceSheets,
   missingSequenceSubjects,
   saveSequenceMarks,
   sequenceSheetTemplate,
@@ -1014,9 +1015,12 @@ export function registerAcademicMgmtIpc(repos: Repositories): void {
         const assigned = repos.subjects.findByClassId(classId)
         const bySubjectId = new Map(assigned.map((subject) => [subject.id, subject]))
         const missing = missingSequenceSubjects(repos, existing, classId, input.term_id, assigned)
+        const logicalSheets = mergeDuplicateSequenceSheets(
+          existing.map((sheet) => ({ ...sheet, scores: repos.ca.findScores(sheet.id) }))
+        )
         const activeIds = new Set(repos.students.findByClassId(classId)
           .filter((student) => student.status === 'active').map((student) => student.id))
-        expected += activeIds.size * (existing.length + missing.length)
+        expected += activeIds.size * (logicalSheets.length + missing.length)
         const trackPending = (subject: (typeof assigned)[number], recordedCount: number) => {
           if (recordedCount >= activeIds.size) return
           pendingSubmissions.push({
@@ -1028,8 +1032,8 @@ export function registerAcademicMgmtIpc(repos: Repositories): void {
             expected_count: activeIds.size,
           })
         }
-        for (const a of existing) {
-          const recordedCount = repos.ca.findScores(a.id)
+        for (const a of logicalSheets) {
+          const recordedCount = a.scores
             .filter((row) => row.score != null && activeIds.has(row.student_id)).length
           scored += recordedCount
           // Keep historical sheets and scores in storage, not in the input picker.

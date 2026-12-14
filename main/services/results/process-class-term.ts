@@ -3,6 +3,7 @@
  * Used by single Process and bulk Process all classes.
  */
 import type { Repositories } from '../../db/repositories'
+import { mergeDuplicateSequenceSheets } from './sequence-marks'
 import {
   minesecCameroonSequences20,
   profileLabel,
@@ -141,9 +142,8 @@ export function processClassTermResults(
     year?.id ?? null
   )
 
-  const caAssessments = repos.ca.findScoresForClassTerm(
-    input.classId,
-    input.termId ?? null
+  const caAssessments = mergeDuplicateSequenceSheets(
+    repos.ca.findScoresForClassTerm(input.classId, input.termId ?? null)
   )
   const examPapers = repos.exams.findPapersByClass(
     input.classId,

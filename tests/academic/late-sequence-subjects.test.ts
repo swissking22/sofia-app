@@ -3,6 +3,7 @@ import Database from 'better-sqlite3'
 import { ipcMain } from 'electron'
 import { createSchema } from '../../main/db/schema'
 import { createRepositories, type Repositories } from '../../main/db/repositories'
+import { mergeDuplicateSequenceSheets } from '../../main/services/results/sequence-marks'
 
 jest.unstable_mockModule('../../main/auth', () => ({
   getSession: () => ({ schoolId: 'school-1', role: 'admin' }),
@@ -190,4 +191,36 @@ describe('desktop marks entry when sequence subjects change', () => {
     }
     expect(repos.ca.findBySchool('school-1')).toHaveLength(1)
   })
+
+  it('recovers marks stored on duplicate sheets for the same subject and sequence', () => {
+    const duplicate = repos.ca.create({
+      school_id: 'school-1', class_id: 'form-1', subject_id: 'maths', ...sequence,
+      academic_year_id: 'year-1', max_score: 30, weight_percent: 65,
+      assessment_date: '2026-09-22',
+    })
+    repos.ca.upsertScore({ assessment_id: duplicate.id, student_id: 'student-1', score: 24 })
+    db.prepare('UPDATE ca_scores SET updated_at = ? WHERE assessment_id = ? AND student_id = ?')
+      .run('2099-01-01T10:00:00Z', duplicate.id, 'student-1')
+
+    expect(call('ca:get-sequence-scores', { ...sequence, class_id: 'form-1', subject_id: 'maths' }))
+      .toMatchObject({
+        ok: true,
+        data: { students: [{ id: 'student-1', score: 24 }, { id: 'student-2', score: 19 }] },
+      })
+
+    const sheets = repos.ca.findScoresForClassTerm('form-1', 'term-1')
+    const merged = mergeDuplicateSequenceSheets(sheets)
+    expect(merged.filter((sheet) => sheet.subject_id === 'maths')).toHaveLength(1)
+    expect(merged.find((sheet) => sheet.subject_id === 'maths')?.scores)
+      .toEqual(expect.arrayContaining([
+        expect.objectContaining({ student_id: 'student-1', score: 24 }),
+        expect.objectContaining({ student_id: 'student-2', score: 19 }),
+      ]))
+    // Both original sheets and their score rows remain intact.
+    expect(repos.ca.findById(originalId)).not.toBeNull()
+    expect(repos.ca.findById(duplicate.id)).not.toBeNull()
+    expect(repos.ca.findScores(originalId)).toHaveLength(2)
+    expect(repos.ca.findScores(duplicate.id)).toHaveLength(1)
+  })
+
 })
