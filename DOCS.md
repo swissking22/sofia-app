@@ -637,7 +637,7 @@ Multiple office PCs share one school tenant via push/pull. **Synced today:**
 | Users & RBAC | `permissions`, `roles`, `role_permissions`, `users` (**no passwords** — `password_hash` stripped from outbox/push; pull keeps local hash or a pending placeholder) |
 | Staff (light) | `staff`, `staff_subjects`, `staff_classes` |
 | Finance (Step 5) | `finance_settings` (counters use **MAX** local/remote), fee catalogs/structures/discounts, `invoices`, `invoice_lines`, `payments`, `payment_allocations`, `receipts`, credits, expenses, ledger, audit, reminders, `staff_salary_terms`, `payslips`, `payslip_lines`, budgets, online payments, bank deposits |
-| Academics & attendance (Step 6) | `timetable_slots`; class + gate + staff attendance; CA/exams/scores; calculation profiles/coefficients; `result_runs` (+ rows/summaries); `report_cards` |
+| Academics & attendance (Step 6) | `timetable_slots`; class + gate + staff attendance; CA/exams/scores; calculation profiles/coefficients; `result_runs` (+ rows/summaries); generated report cards remain local |
 | Documents & ID cards (Step 7) | `document_templates`, numbering sequences (MAX), signatories, `issued_documents` (+ versions/audit); ID card templates/versions/settings/sequences (MAX), issued cards, generation jobs/items, print history |
 | Communication (Step 8) | `communication_settings`, `notification_templates`, `announcements`, `internal_notices`, `communication_deliveries`, `parent_message_threads`, `parent_messages` |
 | Assets & ops (Step 9) | Supabase Storage bucket `school-assets` for school logo/stamp/signature + student photos; Admin Sync Now works with pending=0 (pull-only); queue health **by table** |
@@ -907,6 +907,8 @@ Key libs for built modules:
 ---
 
 ## Changelog
+
+| 2026-12-14 | Generated report-card records and printable PDFs are local-only; removed `report_cards` from desktop multi-desk sync to reduce redundant payloads and protect sync performance. |
 
 | Date | Change |
 |------|--------|
