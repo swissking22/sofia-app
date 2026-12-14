@@ -426,7 +426,6 @@ export async function enqueueOrphanedPendingRows(
     // could spike the Electron main-process heap before the first upload.
     const pageSize = 50
     let lastId: string | null = null
-    let rowsSinceYield = 0
 
     while (enqueued < limit) {
       let rows: Array<Record<string, unknown>>
@@ -468,7 +467,6 @@ export async function enqueueOrphanedPendingRows(
         // them per tenant — push attaches school_id in pushPendingSync.
         enqueueSync(db, table, recordId, 'INSERT', row)
         enqueued += 1
-        rowsSinceYield += 1
         if (enqueued >= limit) break
       }
 
