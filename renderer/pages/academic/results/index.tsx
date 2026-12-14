@@ -13,11 +13,13 @@ import { Icon } from "../../../components/ui/Icon";
 import {
   fetchAcademicMeta,
   fetchResults,
+  fetchSequenceSheet,
   processResults,
   approveResults,
   publishResults,
   lockResults,
   type AcademicMeta,
+  type SequenceSheetPayload,
 } from "../../../lib/academic-mgmt";
 import {
   validateResultsCalculation,
@@ -122,6 +124,17 @@ export default function ResultsIndexPage() {
       remark?: string | null;
     }>
   >([]);
+
+  const [allClassPrintData, setAllClassPrintData] = React.useState<Array<{
+    class_id: string;
+    class_name: string;
+    summaries: typeof summaries;
+    class_average: number | null;
+    pass_mark: number;
+  }>>([]);
+  const [printSchool, setPrintSchool] = React.useState<SequenceSheetPayload["school"] | null>(null);
+  const [printPending, setPrintPending] = React.useState(false);
+  const [printMode, setPrintMode] = React.useState<"current" | "all">("current");
 
   const [classSummary, setClassSummary] = React.useState<{
     total_students: number;
@@ -486,6 +499,82 @@ export default function ResultsIndexPage() {
       setError(res.error);
     }
   }
+
+  async function loadOfficialPrintSchool() {
+    if (!termId) return null;
+    const schoolRes = await fetchSequenceSheet({
+      term_id: termId,
+      sequence_name: "Sequence 1",
+      sheet_kind: "correction",
+      sort: "name",
+      all_classes: true,
+      class_id: null,
+    });
+    if (!schoolRes.ok) {
+      setError(schoolRes.error);
+      return null;
+    }
+    setPrintSchool(schoolRes.data.school);
+    return schoolRes.data.school;
+  }
+
+  async function handlePrintCurrentTermSheet() {
+    setError("");
+    setAllClassPrintData([]);
+    setPrintMode("current");
+    await loadOfficialPrintSchool();
+    setPrintPending(true);
+  }
+
+  async function handlePrintAllTermSheets() {
+    if (!meta?.classes.length || !termId) return;
+    setError("");
+    setSuccess("");
+    setPrintMode("all");
+    setAllClassPrintData([]);
+    const school = await loadOfficialPrintSchool();
+    if (!school) return;
+
+    const results = await Promise.all(
+      meta.classes.map(async (schoolClass) => {
+        const result = await fetchResults({
+          class_id: schoolClass.id,
+          term_id: termId,
+        });
+        if (!result.ok || !result.data.run || result.data.summaries.length === 0) {
+          return null;
+        }
+        return {
+          class_id: schoolClass.id,
+          class_name: schoolClass.name,
+          summaries: result.data.summaries,
+          class_average: result.data.class_summary?.class_average ?? null,
+          pass_mark: result.data.calculation_profile?.pass_mark ?? 10,
+        };
+      }),
+    );
+    const printable = results.filter(
+      (item): item is NonNullable<typeof item> => item !== null,
+    );
+    if (printable.length === 0) {
+      setError("There are no processed term results to print for any class.");
+      return;
+    }
+    setAllClassPrintData(printable);
+    setPrintPending(true);
+  }
+
+  React.useEffect(() => {
+    if (!printPending) return;
+    if (printMode === "all" && allClassPrintData.length === 0) return;
+    const cleanup = () => {
+      setPrintPending(false);
+      setAllClassPrintData([]);
+    };
+    window.addEventListener("afterprint", cleanup, { once: true });
+    window.print();
+    return () => window.removeEventListener("afterprint", cleanup);
+  }, [printPending, printMode, allClassPrintData]);
 
   const selectedClassObj = meta?.classes.find((c) => c.id === classId);
   const selectedTermObj = meta?.terms.find((t) => t.id === termId);
@@ -855,11 +944,19 @@ export default function ResultsIndexPage() {
 
               <button
                 type="button"
-                disabled={!run || summaries.length === 0 || viewMode !== "class_overview"}
-                onClick={() => window.print()}
+                disabled={!run || summaries.length === 0 || viewMode !== "class_overview" || printPending}
+                onClick={() => void handlePrintCurrentTermSheet()}
                 className="rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 print:hidden"
               >
                 Print Term Results Sheet
+              </button>
+              <button
+                type="button"
+                disabled={!meta?.classes.length || !termId || printPending}
+                onClick={() => void handlePrintAllTermSheets()}
+                className="rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 print:hidden"
+              >
+                {printPending && printMode === "all" ? "Preparing all classes…" : "Print All Classes"}
               </button>
               <button
                 type="button"
@@ -1203,29 +1300,113 @@ export default function ResultsIndexPage() {
       )}
 
       {/* CONFIRMATION MODAL */}
-      {viewMode === "class_overview" && summaries.length > 0 ? (
+      {(viewMode === "class_overview" && summaries.length > 0) || allClassPrintData.length > 0 ? (
         <section id="term-results-print" aria-hidden="true">
-          <header className="term-print-header">
-            <h1>SCHOOL TERM RESULTS</h1>
-            <h2>TERM RESULTS SHEET</h2>
-            <p>{selectedClassObj?.name || "Class"} · {selectedTermObj?.name || "Term"}</p>
-            <p>Academic Year: {meta?.academic_year?.name || "—"}</p>
-            <p>Class Average: {formatScore(classSummary?.class_average)}/20</p>
-          </header>
-          <table className="term-print-table">
-            <thead><tr><th>Pos.</th><th>Student Name</th><th>Student ID</th><th>Total Weighted</th><th>Total Coeff.</th><th>Average /20</th><th>Grade</th><th>Status</th></tr></thead>
-            <tbody>
-              {summaries.map((s) => (
-                <tr key={s.student_id}>
-                  <td>{s.position ?? "—"}</td><td>{s.student_name}</td><td>{s.student_code || "—"}</td>
-                  <td>{formatScore(s.total_weighted_marks ?? s.total)}</td><td>{formatScore(s.total_coefficients)}</td>
-                  <td>{formatScore(s.average)}</td><td>{s.grade || "—"}</td>
-                  <td>{s.status || (s.average >= (calcProfile?.pass_mark ?? 10) ? "PASSED" : "FAILED")}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <footer className="term-print-footer">Sofia - powered by Cherub®</footer>
+          {printMode === "all" && allClassPrintData.length > 0 ? (
+            allClassPrintData.map((classData, classIndex) => {
+              const passed = classData.summaries.filter((student) =>
+                (student.status || "").toUpperCase() === "PASSED" ||
+                (!student.status && student.average >= classData.pass_mark),
+              ).length;
+              const failed = classData.summaries.length - passed;
+              const count = classData.summaries.length;
+              const percentPassed = count ? (passed / count) * 100 : 0;
+              const percentFailed = count ? (failed / count) * 100 : 0;
+              return (
+                <article className="term-print-class-sheet" key={classData.class_id}>
+                  <header className="term-print-header">
+                    <div className="term-print-gov-header">
+                      <div className="term-print-gov-left">
+                        <strong>MINISTÈRE DES ENSEIGNEMENTS SECONDAIRES</strong>
+                        <strong>{printSchool?.name}</strong>
+                        {[printSchool?.address, printSchool?.phone, printSchool?.email, printSchool?.region].filter(Boolean).join(" · ")}
+                      </div>
+                      <div className="term-print-gov-logo">
+                        {printSchool?.logo_url ? <img src={printSchool.logo_url} alt="" /> : <strong>{printSchool?.name?.slice(0, 1) || "S"}</strong>}
+                      </div>
+                      <div className="term-print-gov-right">
+                        <strong>RÉPUBLIQUE DU CAMEROUN</strong>
+                        <span>Paix — Travail — Patrie</span>
+                        <strong>REPUBLIC OF CAMEROON</strong>
+                        <span>Peace — Work — Fatherland</span>
+                      </div>
+                    </div>
+                    <h1>SCHOOL TERM RESULTS</h1>
+                    <h2>TERM RESULTS SHEET</h2>
+                    <p>{classData.class_name} · {selectedTermObj?.name || "Term"}</p>
+                    <p>Academic Year: {meta?.academic_year?.name || "—"}</p>
+                    <p>Class Average: {formatScore(classData.class_average)}/20</p>
+                  </header>
+                  <div className="term-print-pass-summary">
+                    <span>Number passed: <strong>{passed}</strong></span>
+                    <span>Number failed: <strong>{failed}</strong></span>
+                    <span>Percentage passed: <strong>{percentPassed.toFixed(1)}%</strong></span>
+                    <span>Percentage failed: <strong>{percentFailed.toFixed(1)}%</strong></span>
+                  </div>
+                  <table className="term-print-table">
+                    <thead><tr><th>Pos.</th><th>Student Name</th><th>Student ID</th><th>Total Weighted</th><th>Total Coeff.</th><th>Average /20</th><th>Grade</th><th>Status</th></tr></thead>
+                    <tbody>
+                      {classData.summaries.map((student) => (
+                        <tr key={student.student_id}>
+                          <td>{student.position ?? "—"}</td><td>{student.student_name}</td><td>{student.student_code || "—"}</td>
+                          <td>{formatScore(student.total_weighted_marks ?? student.total)}</td><td>{formatScore(student.total_coefficients)}</td>
+                          <td>{formatScore(student.average)}</td><td>{student.grade || "—"}</td>
+                          <td>{student.status || (student.average >= classData.pass_mark ? "PASSED" : "FAILED")}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  <footer className="term-print-footer">Sofia - powered by Cherub®</footer>
+                </article>
+              );
+            })
+          ) : (
+            <article className="term-print-class-sheet">
+              <header className="term-print-header">
+                <div className="term-print-gov-header">
+                  <div className="term-print-gov-left">
+                    <strong>MINISTÈRE DES ENSEIGNEMENTS SECONDAIRES</strong>
+                    <strong>{printSchool?.name}</strong>
+                    {[printSchool?.address, printSchool?.phone, printSchool?.email, printSchool?.region].filter(Boolean).join(" · ")}
+                  </div>
+                  <div className="term-print-gov-logo">
+                    {printSchool?.logo_url ? <img src={printSchool.logo_url} alt="" /> : <strong>{printSchool?.name?.slice(0, 1) || "S"}</strong>}
+                  </div>
+                  <div className="term-print-gov-right">
+                    <strong>RÉPUBLIQUE DU CAMEROUN</strong>
+                    <span>Paix — Travail — Patrie</span>
+                    <strong>REPUBLIC OF CAMEROON</strong>
+                    <span>Peace — Work — Fatherland</span>
+                  </div>
+                </div>
+                <h1>SCHOOL TERM RESULTS</h1>
+                <h2>TERM RESULTS SHEET</h2>
+                <p>{selectedClassObj?.name || "Class"} · {selectedTermObj?.name || "Term"}</p>
+                <p>Academic Year: {meta?.academic_year?.name || "—"}</p>
+                <p>Class Average: {formatScore(classSummary?.class_average)}/20</p>
+              </header>
+              <div className="term-print-pass-summary">
+                <span>Number passed: <strong>{summaries.filter((student) => (student.status || "").toUpperCase() === "PASSED" || (!student.status && student.average >= (calcProfile?.pass_mark ?? 10))).length}</strong></span>
+                <span>Number failed: <strong>{summaries.filter((student) => (student.status || "").toUpperCase() === "FAILED" || (!student.status && student.average < (calcProfile?.pass_mark ?? 10))).length}</strong></span>
+                <span>Percentage passed: <strong>{summaries.length ? (summaries.filter((student) => (student.status || "").toUpperCase() === "PASSED" || (!student.status && student.average >= (calcProfile?.pass_mark ?? 10))).length / summaries.length * 100).toFixed(1) : "0.0"}%</strong></span>
+                <span>Percentage failed: <strong>{summaries.length ? (summaries.filter((student) => (student.status || "").toUpperCase() === "FAILED" || (!student.status && student.average < (calcProfile?.pass_mark ?? 10))).length / summaries.length * 100).toFixed(1) : "0.0"}%</strong></span>
+              </div>
+              <table className="term-print-table">
+                <thead><tr><th>Pos.</th><th>Student Name</th><th>Student ID</th><th>Total Weighted</th><th>Total Coeff.</th><th>Average /20</th><th>Grade</th><th>Status</th></tr></thead>
+                <tbody>
+                  {summaries.map((student) => (
+                    <tr key={student.student_id}>
+                      <td>{student.position ?? "—"}</td><td>{student.student_name}</td><td>{student.student_code || "—"}</td>
+                      <td>{formatScore(student.total_weighted_marks ?? student.total)}</td><td>{formatScore(student.total_coefficients)}</td>
+                      <td>{formatScore(student.average)}</td><td>{student.grade || "—"}</td>
+                      <td>{student.status || (student.average >= (calcProfile?.pass_mark ?? 10) ? "PASSED" : "FAILED")}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <footer className="term-print-footer">Sofia - powered by Cherub®</footer>
+            </article>
+          )}
         </section>
       ) : null}
       <style jsx global>{`
@@ -1235,10 +1416,19 @@ export default function ResultsIndexPage() {
           body * { visibility: hidden !important; }
           #term-results-print, #term-results-print * { visibility: visible !important; }
           #term-results-print { display: block !important; position: absolute; inset: 0 auto auto 0; width: 100%; color: #111; background: #fff; font-family: "Times New Roman", Times, serif; }
-          .term-print-header { text-align: center; margin-bottom: 18px; }
-          .term-print-header h1 { font-size: 17pt; font-weight: 700; text-transform: uppercase; }
-          .term-print-header h2 { margin-top: 8px; font-size: 14pt; font-weight: 700; }
+          .term-print-class-sheet { break-after: page; page-break-after: always; }
+          .term-print-class-sheet:last-child { break-after: auto; page-break-after: auto; }
+          .term-print-header { margin-bottom: 14px; text-align: center; }
+          .term-print-gov-header { display: grid; grid-template-columns: 1fr 64px 1fr; align-items: start; gap: 8px; padding-bottom: 8px; border-bottom: 2px solid #111; text-align: center; font-size: 7.5pt; }
+          .term-print-gov-left { display: flex; flex-direction: column; gap: 3px; text-align: left; }
+          .term-print-gov-logo { display: flex; justify-content: center; align-items: center; }
+          .term-print-gov-logo img { width: 58px; height: 58px; object-fit: contain; }
+          .term-print-gov-logo strong { width: 48px; height: 48px; border: 1px solid #777; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 18pt; }
+          .term-print-gov-right { display: flex; flex-direction: column; gap: 3px; text-align: right; }
+          .term-print-header h1 { margin-top: 10px; font-size: 17pt; font-weight: 700; text-transform: uppercase; }
+          .term-print-header h2 { margin-top: 5px; font-size: 14pt; font-weight: 700; }
           .term-print-header p { margin-top: 3px; font-size: 10pt; }
+          .term-print-pass-summary { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin: 10px 0; padding: 8px; border: 1px solid #222; font-size: 9pt; font-weight: 700; }
           .term-print-table { width: 100%; border-collapse: collapse; font-size: 9pt; }
           .term-print-table th, .term-print-table td { border: 1px solid #222; padding: 6px 5px; }
           .term-print-table th { background: #eee !important; font-weight: 700; text-align: center; }
