@@ -221,15 +221,15 @@ export function ReportCardStyles() {
       .rc-compact-summary {
         display: flex;
         flex-wrap: wrap;
-        gap: 8px 22px;
-        margin-top: 6px;
-        padding: 5px 7px;
+        gap: 10px 24px;
+        margin-top: 8px;
+        padding: 9px 11px;
         border: 1.5px solid #222;
-        font-size: 8.5pt;
-        font-weight: 700;
+        font-size: 10pt;
+        font-weight: 800;
       }
-      .rc-compact-summary span { font-weight: 700; }
-      .rc-compact-summary strong { font-weight: 800; }
+      .rc-compact-summary span { font-weight: 800; }
+      .rc-compact-summary strong { font-weight: 900; }
       .rc-principal-sign {
         margin-top: 8px;
         text-align: center;
@@ -248,7 +248,7 @@ export function ReportCardStyles() {
         margin: 4px auto 0;
         min-height: 38px;
         max-width: 280px;
-        border: 1px dashed #666;
+        border: 0;
         display: flex;
         align-items: center;
         justify-content: center;
