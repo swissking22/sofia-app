@@ -911,6 +911,7 @@ Key libs for built modules:
 | Date | Change |
 |------|--------|
 | 2026-12-14 | Generated report-card records are local-only; removed `report_cards` from desktop multi-desk sync to reduce redundant payloads and protect sync performance. |
+| 2026-12-14 | Report cards can be permanently deleted individually, by multi-select, or all within the current filters. Every deletion requires a confirmation modal; only generated snapshots are removed, never marks or processed results. |
 | 2026-12-11 | **Release 1.0.14:** official report cards now show competence-based remarks (CNA/CAA/CA/CWA/CVWA), hide the Competences column temporarily, emphasize student/class averages, and use the “Sofia - powered by Cherub®” footer. Academic Results adds a printable class term-results sheet. |
 | 2026-12-08 | **Release 1.0.12:** Show late-added subjects in Desktop Record marks and create the sheet on first save; separate local teacher email/password saves from cloud login updates so slow connections do not keep the forms waiting. Preserves the fixes shipped in 1.0.11. |
 | 2026-10-27 | **Release 1.0.11:** bumped `package.json` to **1.0.11** and tagged `v1.0.11` for Windows GitHub Release publish (edit user names; permanent custom-role delete). |
