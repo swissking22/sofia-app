@@ -1,7 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { useRouter } from "next/router";
-import { Add01Icon, ViewIcon } from "@hugeicons/core-free-icons";
+import { Add01Icon, Delete02Icon, ViewIcon } from "@hugeicons/core-free-icons";
 import { AppShell } from "../../../components/layout/AppShell";
 import { Icon } from "../../../components/ui/Icon";
 import { TableActionGroup, TableIconButton } from "../../../components/ui/TableActions";
@@ -9,6 +9,7 @@ import { ClientPaginatedTable } from "../../../components/ui/table-pagination";
 import {
   fetchAcademicMeta,
   fetchReportCards,
+  deleteReportCards,
   type AcademicMeta,
 } from "../../../lib/academic-mgmt";
 import { TableSelectionBar } from "../../../components/students/ui";
@@ -57,6 +58,8 @@ export default function ReportCardsIndexPage() {
   >([]);
 
   const [selectedIds, setSelectedIds] = React.useState<string[]>([]);
+  const [deleteTarget, setDeleteTarget] = React.useState<{ ids: string[]; label: string } | null>(null);
+  const [deleting, setDeleting] = React.useState(false);
   const allSelected = cards.length > 0 && selectedIds.length === cards.length;
   function toggleRow(id: string) {
     setSelectedIds((prev) =>
@@ -67,6 +70,31 @@ export default function ReportCardsIndexPage() {
     if (allSelected) setSelectedIds([]);
     else setSelectedIds(cards.map((c) => c.id));
   }
+  function requestDelete(ids: string[], label: string) {
+    const uniqueIds = [...new Set(ids)].filter(Boolean);
+    if (uniqueIds.length) setDeleteTarget({ ids: uniqueIds, label });
+  }
+
+  async function confirmDelete() {
+    if (!deleteTarget || deleting) return;
+    setDeleting(true);
+    setError("");
+    try {
+      const result = await deleteReportCards(deleteTarget.ids);
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      setSelectedIds((current) => current.filter((id) => !deleteTarget.ids.includes(id)));
+      setDeleteTarget(null);
+      await loadCards();
+    } catch {
+      setError("Report cards could not be deleted. Please try again.");
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   function printAllGenerated() {
     const generatedCards = cards.filter((card) => card.status === "generated");
     if (!generatedCards.length) return;
@@ -199,6 +227,15 @@ export default function ReportCardsIndexPage() {
           >
             Print all generated ({cards.filter((card) => card.status === "generated").length})
           </button>
+          <button
+            type="button"
+            onClick={() => requestDelete(cards.map((card) => card.id), `all ${cards.length} report cards in the current filters`)}
+            disabled={cards.length === 0 || deleting}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-sm font-semibold text-red-700 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Icon icon={Delete02Icon} size={16} />
+            Delete all shown ({cards.length})
+          </button>
           <Link
           href={`/academic/report-cards/generate${generateQuery ? `?${generateQuery}` : ""}`}
           className="inline-flex items-center gap-1.5 rounded-xl bg-(--sofia-primary) px-4 py-2.5 text-sm font-semibold text-white"
@@ -285,6 +322,15 @@ export default function ReportCardsIndexPage() {
                         tone="primary"
                         href={`/academic/report-cards/view/${card.id}`}
                       />
+                      <button
+                        type="button"
+                        onClick={() => requestDelete([card.id], `the report card for ${card.student_name ?? "this student"}`)}
+                        aria-label={`Delete report card for ${card.student_name ?? "student"}`}
+                        title="Delete report card"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-red-200 bg-red-50 text-red-600 hover:bg-red-100 hover:text-red-700"
+                      >
+                        <Icon icon={Delete02Icon} size={16} />
+                      </button>
                     </TableActionGroup>
                   </td>
                 </tr>
@@ -301,6 +347,15 @@ export default function ReportCardsIndexPage() {
             actions={
               <button
                 type="button"
+                onClick={() => requestDelete(selectedIds, `${selectedIds.length} selected report cards`)}
+                disabled={selectedIds.length === 0 || deleting}
+                className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50"
+              >
+                <Icon icon={Delete02Icon} size={14} />
+                Delete selected ({selectedIds.length})
+              </button>
+              <button
+                type="button"
                 onClick={exportSelected}
                 className="cursor-pointer rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
               >
@@ -310,6 +365,51 @@ export default function ReportCardsIndexPage() {
           />
         </>
       )}
+
+      {deleteTarget ? (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/50 px-4 py-6"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !deleting) setDeleteTarget(null);
+          }}
+        >
+          <section
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="delete-report-cards-title"
+            aria-describedby="delete-report-cards-description"
+            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"
+          >
+            <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-full bg-red-50 text-red-600">
+              <Icon icon={Delete02Icon} size={22} />
+            </div>
+            <h2 id="delete-report-cards-title" className="text-lg font-bold text-slate-900">Delete generated report cards?</h2>
+            <p id="delete-report-cards-description" className="mt-2 text-sm leading-6 text-slate-600">
+              You are about to remove {deleteTarget.label} from the generated report-card list. Only these report-card snapshots will be marked as deleted. Student marks, processed results, and other academic records will not be affected. You can generate the report cards again later.
+            </p>
+            <div className="mt-6 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                disabled={deleting}
+                className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void confirmDelete()}
+                disabled={deleting}
+                className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <Icon icon={Delete02Icon} size={16} />
+                {deleting ? "Deleting…" : "Delete report cards"}
+              </button>
+            </div>
+          </section>
+        </div>
+      ) : null}
     </AppShell>
   );
 }

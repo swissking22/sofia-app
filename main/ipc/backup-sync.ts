@@ -165,6 +165,55 @@ export function registerBackupSyncIpc(
     }
   )
 
+  // Emergency recovery path: download cloud changes without scanning or
+  // pushing the local outbox. This lets web-portal marks reach this desk even
+  // when a large locally-generated backlog is blocking normal Sync Now.
+  ipcMain.handle(
+    'backup-sync:download-cloud-first',
+    async (): Promise<
+      Result<BackupSyncSetupDto & { processed: number; failed: number }>
+    > => {
+      const school = resolveSchool(repos)
+      if (!school) return { ok: false, error: 'No school found.' }
+
+      try {
+        const result = await runBackgroundSync(db, {
+          schoolId: school.id,
+          trigger: 'manual',
+          skipPush: true,
+          skipOrphanEnqueue: true,
+          skipAutoResume: true,
+        })
+        repos.backupSync.markSyncResult(school.id, {
+          ok: result.failed === 0,
+          processed: result.processed,
+          failed: result.failed,
+        })
+        const data = loadSetup(repos)!
+        return {
+          ok: true,
+          data: {
+            ...data,
+            processed: result.processed,
+            failed: result.failed,
+            successful: result.successful,
+            has_more: Boolean(result.hasMore || result.pull?.hasMore),
+            message: result.message || null,
+            push: result.push,
+            pull: result.pull,
+            progress: result.progress,
+            rounds: result.rounds,
+          },
+        }
+      } catch (err) {
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : 'Cloud download failed.',
+        }
+      }
+    }
+  )
+
   ipcMain.handle(
     'backup-sync:test-connection',
     async (): Promise<Result<BackupSyncSetupDto>> => {

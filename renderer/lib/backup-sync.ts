@@ -107,6 +107,13 @@ export function syncResultHasMore(data: {
   )
 }
 
+/** Pull cloud changes only; leaves the local push backlog untouched. */
+export async function downloadCloudChangesFirst(): Promise<Result<SyncNowResult>> {
+  return (await window.ipc.invoke(
+    'backup-sync:download-cloud-first'
+  )) as Result<SyncNowResult>
+}
+
 export async function syncNow(): Promise<Result<SyncNowResult>> {
   return (await window.ipc.invoke('backup-sync:sync-now')) as Result<SyncNowResult>
 }

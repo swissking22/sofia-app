@@ -1206,6 +1206,23 @@ export class ReportCardRepository extends BaseRepository<ReportCard> {
       .all(schoolId) as ReportCard[]
   }
 
+  /** Soft-delete generated snapshots only; academic source records are untouched. */
+  deleteByIds(schoolId: string, ids: string[]): number {
+    const uniqueIds = [...new Set(ids.filter((id) => typeof id === 'string' && id.trim()))]
+    let deleted = 0
+    for (const id of uniqueIds) {
+      const owned = this.db
+        .prepare(`SELECT id FROM report_cards WHERE id = ? AND school_id = ? AND deleted_at IS NULL`)
+        .get(id, schoolId)
+      if (!owned) continue
+      // BaseRepository applies deleted_at/version metadata and records the
+      // DELETE in sync_queue. report_cards is intentionally unsupported by
+      // desktop sync, so this tombstone remains local and is never uploaded.
+      if (this.delete(id)) deleted += 1
+    }
+    return deleted
+  }
+
   upsertCard(input: {
     school_id: string
     student_id: string
