@@ -345,22 +345,24 @@ export default function ReportCardsIndexPage() {
             onToggleAll={toggleAll}
             onClear={() => setSelectedIds([])}
             actions={
-              <button
-                type="button"
-                onClick={() => requestDelete(selectedIds, `${selectedIds.length} selected report cards`)}
-                disabled={selectedIds.length === 0 || deleting}
-                className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50"
-              >
-                <Icon icon={Delete02Icon} size={14} />
-                Delete selected ({selectedIds.length})
-              </button>
-              <button
-                type="button"
-                onClick={exportSelected}
-                className="cursor-pointer rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-              >
-                Export selected ({selectedIds.length})
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => requestDelete(selectedIds, `${selectedIds.length} selected report cards`)}
+                  disabled={selectedIds.length === 0 || deleting}
+                  className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50"
+                >
+                  <Icon icon={Delete02Icon} size={14} />
+                  Delete selected ({selectedIds.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={exportSelected}
+                  className="cursor-pointer rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  Export selected ({selectedIds.length})
+                </button>
+              </>
             }
           />
         </>
