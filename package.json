@@ -2,7 +2,7 @@
   "private": true,
   "name": "Sofia",
   "description": "Offline-first school management desktop application",
-  "version": "1.0.17",
+  "version": "1.0.18",
   "author": "Sofia",
   "type": "module",
   "main": "app/main.js",
