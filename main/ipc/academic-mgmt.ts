@@ -2394,6 +2394,30 @@ export function registerAcademicMgmtIpc(repos: Repositories): void {
   )
 
   ipcMain.handle(
+    'report-cards:delete',
+    (
+      _e,
+      input: { ids: string[] }
+    ): Result<{ deleted: number }> => {
+      const schoolId = resolveSchoolId(repos)
+      if (!schoolId) return { ok: false, error: 'No school found.' }
+      const ids = Array.isArray(input?.ids)
+        ? [...new Set(input.ids.filter((id) => typeof id === 'string' && id.trim()))]
+        : []
+      if (ids.length === 0) {
+        return { ok: false, error: 'Select at least one report card to delete.' }
+      }
+      if (ids.length > 10000) {
+        return { ok: false, error: 'Too many report cards selected. Delete them in smaller groups.' }
+      }
+      // Repository deletion is scoped to the active school and only touches
+      // generated report-card snapshots, never marks or processed results.
+      const deleted = repos.reportCards.deleteByIds(schoolId, ids)
+      return { ok: true, data: { deleted } }
+    }
+  )
+
+  ipcMain.handle(
     'report-cards:generate',
     async (
       _e,
