@@ -46,24 +46,29 @@ function SequenceSheetView({
         <thead>
           <tr>
             <td colSpan={colCount} className="border-0 p-0">
-              <header className="seq-letterhead border-b-2 border-slate-900 pb-3 text-center">
-                {payload.school.logo_url ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={payload.school.logo_url}
-                    alt=""
-                    className="mx-auto mb-2 h-16 w-16 object-contain"
-                  />
-                ) : null}
-                <p className="text-base font-bold uppercase tracking-wide text-slate-900">
-                  {payload.school.name}
-                </p>
-                {lines.map((line) => (
-                  <p key={line} className="mt-0.5 text-[10px] text-slate-600">
-                    {line}
-                  </p>
-                ))}
-                <h2 className="mt-3 text-sm font-bold uppercase tracking-[0.1em] text-slate-900">
+              <header className="seq-letterhead border-b-2 border-slate-900 pb-3">
+                <div className="grid grid-cols-[1fr_72px_1fr] items-start gap-2 text-center">
+                  <div className="text-left">
+                    <p className="text-[9px] font-bold uppercase leading-tight text-slate-900">MINISTÈRE DES ENSEIGNEMENTS SECONDAIRES</p>
+                    <p className="mt-1 text-[10px] font-bold uppercase text-slate-900">{payload.school.name}</p>
+                    {lines.map((line) => (
+                      <p key={line} className="mt-0.5 text-[9px] text-slate-600">{line}</p>
+                    ))}
+                  </div>
+                  <div className="flex justify-center">
+                    {payload.school.logo_url ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={payload.school.logo_url} alt="" className="h-16 w-16 object-contain" />
+                    ) : <div className="flex h-14 w-14 items-center justify-center rounded-full border border-slate-400 text-xl font-bold">{payload.school.name.slice(0, 1).toUpperCase()}</div>}
+                  </div>
+                  <div className="text-right">
+                    <p className="text-[9px] font-bold uppercase leading-tight text-slate-900">RÉPUBLIQUE DU CAMEROUN</p>
+                    <p className="mt-1 text-[10px] font-semibold text-slate-800">Paix — Travail — Patrie</p>
+                    <p className="mt-1 text-[9px] font-bold uppercase text-slate-900">REPUBLIC OF CAMEROON</p>
+                    <p className="text-[10px] font-semibold text-slate-800">Peace — Work — Fatherland</p>
+                  </div>
+                </div>
+                <h2 className="mt-3 text-center text-sm font-bold uppercase tracking-[0.1em] text-slate-900">
                   {title}
                 </h2>
                 <p className="mt-1 text-sm font-semibold text-slate-800">
@@ -335,7 +340,7 @@ export default function SequenceResultsPage() {
               onClick={() => window.print()}
               className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 disabled:opacity-50"
             >
-              Print / Save PDF
+              {allClasses ? "Print all classes / Save PDF" : "Print / Save PDF"}
             </button>
             <Link
               href="/academic/results"
