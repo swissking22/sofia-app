@@ -28,7 +28,7 @@ import {
   runBackupNow,
 } from "../../../lib/system-admin";
 import { listPreUpdateBackups } from "../../../lib/updater";
-import { formatSyncTime } from "../../../lib/backup-sync";
+import { downloadCloudChangesFirst, formatSyncTime } from "../../../lib/backup-sync";
 import { useBackgroundSyncProgress } from "../../../lib/sync-progress";
 
 type RestoreTarget =
@@ -165,6 +165,32 @@ export default function AdminBackupSyncPage() {
       }
     } catch {
       setError("Sync failed unexpectedly.");
+    } finally {
+      setSyncAwaiting(false);
+    }
+  }
+
+  async function handleDownloadCloudFirst() {
+    if (syncBusy) return;
+    setSyncAwaiting(true);
+    setError("");
+    setSuccess("");
+    try {
+      const r = await downloadCloudChangesFirst();
+      if (!r.ok) {
+        setError(r.error);
+        return;
+      }
+      const data = r.data;
+      const downloaded = Number(data.pull?.applied ?? data.successful ?? 0);
+      setSuccess(
+        data.has_more
+          ? `Downloaded ${downloaded} cloud change(s). More remain — run this again to continue. Local uploads were not attempted.`
+          : `Cloud download finished — ${downloaded} change(s) applied. Local uploads were not attempted.`,
+      );
+      await load();
+    } catch {
+      setError("Cloud download failed unexpectedly.");
     } finally {
       setSyncAwaiting(false);
     }
@@ -394,6 +420,12 @@ export default function AdminBackupSyncPage() {
                 "Sync now"
               )}
             </PrimaryButton>
+            <SecondaryButton
+              disabled={syncBusy}
+              onClick={() => void handleDownloadCloudFirst()}
+            >
+              {syncing ? "Downloading…" : "Download cloud changes first"}
+            </SecondaryButton>
             <SecondaryButton
               disabled={failedCount <= 0 || syncBusy}
               onClick={() => void handleRetryFailed()}
