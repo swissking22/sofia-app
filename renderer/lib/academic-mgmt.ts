@@ -766,6 +766,13 @@ export async function fetchReportCards(input?: {
   >
 }
 
+export async function deleteReportCards(ids: string[]) {
+  return (await window.ipc.invoke(
+    'report-cards:delete',
+    { ids }
+  )) as Result<{ deleted: number }>
+}
+
 export async function generateReportCards(input: {
   class_id: string
   term_id?: string | null
