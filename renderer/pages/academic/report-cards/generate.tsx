@@ -8,6 +8,7 @@ import {
   type AcademicMeta,
 } from "../../../lib/academic-mgmt";
 
+const ALL_CLASSES = "__all__";
 const selectClass =
   "rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-(--sofia-primary) focus:ring-2 focus:ring-(--sofia-primary)/15";
 
@@ -35,7 +36,8 @@ export default function ReportCardsGeneratePage() {
         typeof router.query.class_id === "string" ? router.query.class_id : "";
       const qTerm =
         typeof router.query.term_id === "string" ? router.query.term_id : "";
-      if (qClass) setClassId(qClass);
+      if (qClass === ALL_CLASSES) setClassId(ALL_CLASSES);
+      else if (qClass) setClassId(qClass);
       else if (res.data.classes[0]) setClassId(res.data.classes[0].id);
       if (qTerm) setTermId(qTerm);
       else if (res.data.terms[0]) setTermId(res.data.terms[0].id);
@@ -44,32 +46,28 @@ export default function ReportCardsGeneratePage() {
   }, [router.query.class_id, router.query.term_id]);
 
   async function handleGenerate() {
-    if (!classId) {
-      setError("Select a class first.");
-      return;
-    }
-    setError("");
-    setSuccess("");
-    setGenerated(null);
-    setGenerating(true);
+    const classes = meta?.classes ?? [];
+    const targets = classId === ALL_CLASSES ? classes : classes.filter((item) => item.id === classId);
+    if (!targets.length) { setError("Select a class first."); return; }
+    setError(""); setSuccess(""); setGenerated(null); setGenerating(true);
+    let totalGenerated = 0;
+    const failures: string[] = [];
     try {
-      const res = await generateReportCards({
-        class_id: classId,
-        term_id: termId || null,
-      });
-      if (!res.ok) {
-        setError(res.error);
-        return;
+      for (const target of targets) {
+        const res = await generateReportCards({ class_id: target.id, term_id: termId || null });
+        if (!res.ok) failures.push(target.name + ": " + res.error);
+        else totalGenerated += res.data.generated;
       }
-      setGenerated(res.data.generated);
-      setSuccess(`Generated ${res.data.generated} report card(s).`);
-    } finally {
-      setGenerating(false);
-    }
+      setGenerated(totalGenerated);
+      if (failures.length) setError("Generated " + totalGenerated + " report card(s), but " + failures.length + " class(es) failed: " + failures.join(" | "));
+      else setSuccess(classId === ALL_CLASSES
+        ? "Successfully generated " + totalGenerated + " report card(s) across all " + targets.length + " classes."
+        : "Generated " + totalGenerated + " report card(s).");
+    } finally { setGenerating(false); }
   }
 
   const listQuery = new URLSearchParams({
-    class_id: classId,
+    ...(classId && classId !== ALL_CLASSES ? { class_id: classId } : {}),
     ...(termId ? { term_id: termId } : {}),
   }).toString();
 
@@ -78,7 +76,7 @@ export default function ReportCardsGeneratePage() {
       title="Generate report cards"
       breadcrumb={["Academic Management", "Report Cards", "Generate"]}
       heading="Generate term report cards"
-      subtitle="One bulletin per student for the selected class and term (after that term’s results are calculated)."
+      subtitle="Generate one report card per student for a selected class or every class in the school."
     >
       {error ? (
         <div className="mb-4 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-600">
@@ -114,9 +112,10 @@ export default function ReportCardsGeneratePage() {
               <select
                 className={`mt-1 block min-w-40 ${selectClass}`}
                 value={classId}
-                onChange={(e) => setClassId(e.target.value)}
+                onChange={(e) => { setClassId(e.target.value); setGenerated(null); setError(""); setSuccess(""); }}
               >
                 <option value="">Select class</option>
+                <option value={ALL_CLASSES}>All classes</option>
                 {(meta?.classes ?? []).map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
@@ -129,7 +128,7 @@ export default function ReportCardsGeneratePage() {
               <select
                 className={`mt-1 block min-w-36 ${selectClass}`}
                 value={termId}
-                onChange={(e) => setTermId(e.target.value)}
+                onChange={(e) => { setTermId(e.target.value); setGenerated(null); setError(""); setSuccess(""); }}
               >
                 <option value="">All terms</option>
                 {(meta?.terms ?? []).map((t) => (
@@ -159,18 +158,18 @@ export default function ReportCardsGeneratePage() {
               onClick={() => void handleGenerate()}
               className="cursor-pointer rounded-xl bg-(--sofia-primary) px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-60"
             >
-              {generating ? "Generating…" : "Generate report cards"}
+              {generating ? "Generating…" : classId === ALL_CLASSES ? "Generate report cards for all classes" : "Generate report cards"}
             </button>
             {generated != null && generated > 0 ? (
               <>
                 <Link
-                  href={`/academic/report-cards/print?${listQuery}`}
+                  href={`/academic/report-cards/print${listQuery ? `?${listQuery}` : ""}`}
                   className="rounded-xl bg-(--sofia-primary) px-5 py-2.5 text-sm font-semibold text-white"
                 >
                   Print all report cards
                 </Link>
                 <Link
-                  href={`/academic/report-cards?${listQuery}`}
+                  href={`/academic/report-cards${listQuery ? `?${listQuery}` : ""}`}
                   className="rounded-xl border border-slate-200 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700"
                 >
                   View report cards
